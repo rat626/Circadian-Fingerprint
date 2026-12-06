@@ -236,7 +236,9 @@ def write_site(data, out_dir):
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "data.js").write_text("window.DATA = " + json.dumps(data) + ";\n")
-    shutil.copy(WEB_SOURCE, out_dir / "index.html")
+    for page_file in WEB_SOURCE.parent.iterdir():          # index.html, ring.js, ...
+        if page_file.is_file():
+            shutil.copy(page_file, out_dir / page_file.name)
     # Bundle Plotly so the demo works without internet (falls back to the CDN otherwise)
     try:
         import plotly

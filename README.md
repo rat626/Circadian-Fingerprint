@@ -76,11 +76,21 @@ Each step also runs on its own, e.g. `python sensorbio-mapper/circadian.py combi
 python serve.py          # opens http://localhost:8000 (real data stays on your computer)
 ```
 
-- **Your body clock**: pick yourself to see your heart-rate rhythm, your low point, when you usually get up, and your steadiest stretch.
-- **Your day**: your day's phases in clock time, plus how tired you'd likely be each hour.
-- **Plan your day**: type or say your routine ("wake up at 8, gym at 5pm, study 10pm to 12:30") or upload a calendar (.ics). Each plan gets *good time / okay / rough time / you're usually asleep*, and a better time if it's rough. Compare with a friend to see the same plans land differently.
-- **Where you sit among everyone**: the real Mapper graph laid around the body-clock ring, with labeled phases and their real averages.
-- **For the curious**: a draggable, zoomable, rotatable view of the raw Mapper graph. Click a dot for a plain-English breakdown of what makes that group of hours different.
+- **Your day, around the clock**: a 24-hour ring (midnight at the top) with your phases, your usual sleep, your plans on the edge, and everyone's low points as dots so you see where you sit. The ring lives in its own file, `web/ring.js` (`RingChart.render(element, options)`), so it can be restyled or replaced without touching the rest.
+- **Your body clock**: your heart-rate rhythm, low point, usual wake-up, sleep, and steadiest stretch.
+- **Plan your day**: say it, type it, or upload a calendar (.ics). Each plan gets *good time / okay / rough time / you're usually asleep* and a better time if it's rough. Compare with a friend to see the same plans land differently.
+- **Your day**: a timeline of your phases in clock time with your plans on top.
+- **For the curious**: the real Mapper graph (drag, zoom, rotate), with a plain-English breakdown of each node.
+
+### Gemini Live API (voice, text and calendar)
+
+Click **Gemini** and paste a free key from [aistudio.google.com/apikey](https://aistudio.google.com/apikey). It's stored only in that browser (`localStorage`), never in the repo or the site. Then:
+
+- **Voice** streams the microphone (16 kHz PCM) to the Gemini Live API over a WebSocket, showing a live transcript.
+- **Text** and **calendar** events are sent to the same Live API as text.
+- In every case Gemini answers by calling a `set_plan` function (wake time, sleep time, events with label, start, end and kind), so the page gets structured events, not free text.
+- Models are tried in order: `gemini-3.8-live`, `gemini-3.1-flash-live-preview`, `gemini-2.5-flash-native-audio-preview-12-2025`.
+- With no key, or if Gemini fails, a basic built-in parser and the browser's speech recognition are used.
 
 Two versions are built:
 
@@ -97,7 +107,6 @@ python run_pipeline.py --hourly synthetic_hourly.csv --sample
 python deploy.py
 ```
 
-Voice input uses the browser's own speech recognition (Chrome, Edge or Safari; Chrome sends the audio to Google to transcribe).
 
 ## Reading the outputs
 
