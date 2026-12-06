@@ -27,6 +27,8 @@ def main():
     parser.add_argument("jid_dir", nargs="?", help="Folder with one subfolder per participant")
     parser.add_argument("--hourly", help="Start from an existing hourly CSV instead")
     parser.add_argument("--out", default=str(ROOT / "output"))
+    parser.add_argument("--keep-ids", action="store_true",
+                        help="Keep real Sensor Bio IDs instead of P1, P2...")
     args = parser.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -39,6 +41,13 @@ def main():
         hourly = load_all_participants(args.jid_dir)
     else:
         parser.error("give a JID folder or --hourly")
+    if not args.keep_ids:
+        # Sensor Bio IDs -> P1, P2... so screenshots and demos show no real IDs.
+        # The lookup table stays in output/ (git-ignored).
+        ids = sorted(hourly["person"].unique())
+        aliases = {real: f"P{i + 1}" for i, real in enumerate(ids)}
+        pd.Series(aliases, name="alias").to_csv(out / "aliases.csv", index_label="person_id")
+        hourly["person"] = hourly["person"].map(aliases)
     hourly.to_csv(out / "combined_hourly_metrics.csv", index=False)
     print(f"[1] hourly table: {len(hourly)} rows, {hourly['person'].nunique()} people")
 

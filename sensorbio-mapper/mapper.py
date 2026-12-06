@@ -333,10 +333,13 @@ def run_mapper(df, sleep_sessions, output_dir):
         output_dir / "mapper_graph.png",
     )
 
+    # Show BOTH clocks: same body clock, different clock times = the alignment working
     tooltips = np.array(
         [
-            f"person: {person}; hour: {hour}"
-            for person, hour in zip(prepared["person"], prepared["hour"])
+            f"{person} | clock {hour:02d}:00 | body clock {clock:.1f} h after HR low; "
+            for person, hour, clock in zip(
+                prepared["person"], prepared["hour"].astype(int), prepared["body_clock"]
+            )
         ]
     )
     mapper.visualize(
