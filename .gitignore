@@ -1,0 +1,25 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+
+# Participant data and everything generated from it: keep local, never commit
+data/
+JID_*/
+*.csv
+output/
+sensorbio-mapper/calculated_metrics/
+sensorbio-mapper/raw_metrics/
+sensorbio-mapper/bbi_and_temp/
+sensorbio-mapper/mapper_output/
+sensorbio-mapper/cards/
+*.png
+*.html
+
+# Personal calendars (the example calendar is fake and is kept)
+*.ics
+!examples/*.ics
+
+.env
+.env.*

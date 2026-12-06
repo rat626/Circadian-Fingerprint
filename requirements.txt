@@ -1,0 +1,8 @@
+pandas
+numpy
+scipy
+scikit-learn
+kmapper
+networkx
+matplotlib
+pytest
