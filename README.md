@@ -4,6 +4,8 @@
 
 Built for the SHP × Sensor Bio "Hack the Waveform" hackathon (Austin, Dec 2026).
 
+**Try it: [rat626.github.io/Circadian-Fingerprint](https://rat626.github.io/Circadian-Fingerprint/)**. The public demo uses made-up participants to protect the real participants' privacy. It runs the same code as the real analysis; the real-data version runs locally (see *The website* below).
+
 ## The pipeline
 
 ```
