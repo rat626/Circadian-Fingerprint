@@ -7,4 +7,4 @@ networkx
 matplotlib
 pytest
 plotly
-httpx
+httpx[http2]

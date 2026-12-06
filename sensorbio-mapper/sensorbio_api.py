@@ -80,10 +80,10 @@ class SensorBioClient:
                 last_error = ApiError(response.status_code, path)
                 self._sleep(2**attempt)
                 continue
+            if response.status_code >= 400:          # check errors first: a 464 has an empty body
+                raise ApiError(response.status_code, path, _error_detail(response))
             if response.status_code == 204 or not response.content.strip():
                 return None
-            if response.status_code >= 400:
-                raise ApiError(response.status_code, path, _error_detail(response))
             return response.json()
         raise last_error
 
