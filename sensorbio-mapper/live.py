@@ -68,7 +68,8 @@ def find_member(members, query):
     hits = [m for m in members if q in m["name"].casefold()]
     if len(hits) == 1:
         return hits[0]
-    raise SystemExit(f"No single member matches {query!r} ({len(hits)} partial matches).")
+    raise SystemExit(f"No single member matches {query!r} ({len(hits)} partial matches). "
+                     "Run with --list to see who is in this API key's organization.")
 
 
 # ---------- API -> hourly rows ---------------------------------------------------
@@ -244,11 +245,23 @@ if __name__ == "__main__":
     parser.add_argument("--site", action="append", help="Website folder(s) to write live.json into (default output/web)")
     parser.add_argument("--every", type=int, default=120, help="Seconds between updates")
     parser.add_argument("--once", action="store_true")
+    parser.add_argument("--list", action="store_true", help="List the organization's members and exit")
     args = parser.parse_args()
     sites = args.site or [str(ROOT / "output" / "web")]
 
     with SensorBioClient(api_key()) as client:
-        member = find_member(client.users(), args.participant)
+        members = client.users()
+        if args.list or not members:
+            people = parse_users(members)
+            print(f"This API key's organization has {len(people)} member(s):")
+            for m in sorted(people, key=lambda m: m["name"].casefold()):
+                user, _, domain = m["email"].partition("@")
+                masked = (user[:2] + "***@" + domain) if domain else "(no email)"
+                print(f"  {m['name'] or '(no name)':30} {masked:28} id ...{m['id'][-4:]}")
+            if not people:
+                print("  (none: is this the hackathon organization's key?)")
+            raise SystemExit(0)
+        member = find_member(members, args.participant)
         print(f"Live wearer found (id ...{member['id'][-4:]}). Writing live.json to: {', '.join(sites)}")
         while True:
             try:
