@@ -32,7 +32,8 @@ def draw_card(person, rows, fit, day=None):
     rows = rows.copy()
     rows["timestamp"] = pd.to_datetime(rows["timestamp"], utc=True).dt.tz_convert(TIMEZONE)
     rows["date"] = rows["timestamp"].dt.date
-    day = day or rows.dropna(subset=["fatigue_risk"])["date"].max()
+    # Default: the day with the most waking hours (the last day is often cut short)
+    day = day or rows.dropna(subset=["fatigue_risk"])["date"].value_counts().idxmax()
     today = rows[rows["date"] == day].sort_values("hour")
 
     figure, (top, bottom) = plt.subplots(
