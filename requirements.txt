@@ -7,3 +7,4 @@ networkx
 matplotlib
 pytest
 plotly
+httpx

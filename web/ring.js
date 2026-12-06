@@ -9,6 +9,7 @@
  *     events:  [{ label, start, dur, color, note }], // plans, drawn just outside the phases
  *     people:  [{ id, low, you }],                   // everyone's low point (clock hour) as dots
  *     center:  { big, small },                       // text in the middle
+ *     now:     { hour, color, label } | null,       // optional clock hand for the current time
  *   });
  */
 (function () {
@@ -71,6 +72,13 @@
       } else {
         parts.push(`<circle cx="${x}" cy="${y}" r="5.5" fill="#8e8e93" stroke="#1c1c1e" stroke-width="1.5"><title>${esc(p.id)}: low point</title></circle>`);
       }
+    }
+
+    // "now" hand
+    if (o.now && Number.isFinite(o.now.hour)) {
+      const [x1, y1] = pt(o.now.hour, 62), [x2, y2] = pt(o.now.hour, R_PHASE + W_PHASE / 2 + 2);
+      parts.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".9"/>`);
+      parts.push(`<circle cx="${x2}" cy="${y2}" r="7" fill="${o.now.color || "#fff"}" stroke="#fff" stroke-width="2.5"><title>${esc(o.now.label || "now")}</title></circle>`);
     }
 
     // centre text

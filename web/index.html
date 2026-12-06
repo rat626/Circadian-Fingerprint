@@ -25,6 +25,12 @@
   .who span { font-size:13px; color:var(--muted); font-weight:600; }
   select, button, textarea, input { font:inherit; font-size:15px; }
   select { padding:9px 12px; border:0; border-radius:10px; background:var(--card2); color:var(--ink); min-width:200px; }
+  #livecard { display:none; margin:0 32px 16px; background:var(--card); border-radius:18px; padding:14px 18px; align-items:center; gap:16px; flex-wrap:wrap; }
+  #livecard .big { font-size:18px; font-weight:700; margin:2px 0; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  #livecard .grow { flex:1; min-width:240px; }
+  .pulse { width:12px; height:12px; border-radius:50%; background:#30d158; flex:none; animation:pulse 1.8s infinite; }
+  .pulse.stale { background:#8e8e93; animation:none; }
+  @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(48,209,88,.55); } 70% { box-shadow:0 0 0 12px rgba(48,209,88,0); } 100% { box-shadow:0 0 0 0 rgba(48,209,88,0); } }
   #banner { display:none; margin:0 32px 10px; padding:10px 14px; border-radius:14px; background:#2c2416; color:#ffd60a; font-size:13.5px; }
   .grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:18px; padding:0 32px 18px; }
   .card { background:var(--card); border-radius:22px; padding:20px 22px; min-width:0; }
@@ -115,6 +121,7 @@
 </header>
 
 <div id="banner"></div>
+<div id="livecard"></div>
 
 <div class="grid">
   <section class="card">
@@ -264,6 +271,10 @@ const planWake = p => plan?.wake ?? p.wake_hour;
 const planSleep = p => (plan?.wake != null && plan?.bed != null) ? (mod24(plan.wake - plan.bed) || p.sleep_hours) : p.sleep_hours;
 const phaseAt = (h, p) => TIMED.find(r => { const bc = mod24(h - p.phi); return bc >= r.range[0] && bc < r.range[1]; });
 const isActive = ev => ev.kind === "exercise";
+const LIVE = "LIVE";                                             // the band streaming via live.py
+let live = null;
+const nameOf = w => w === LIVE ? "You (live)" : w;
+const possessive = w => w === LIVE ? "Your" : `${w}'s`;
 // One-line versions of each phase (full descriptions + numbers are in the explorer and on hover)
 const SHORT = { ramp: "Just woke up, heart working harder", plateau: "Steadiest, least tired", winddown: "Up a while, tiredness building",
                 late: "Most tiring hours", workout: "Exercise: heart up, recovery down" };
@@ -546,17 +557,22 @@ function drawRing() {
     return { label: ev.label, start: ev.start, dur: ev.dur, color: LEVEL_COLOR[lv], note: SAY[lv] };
   }) : [];
   const people = PEOPLE.map(w => ({ id: w, low: D.people[w].phi, you: w === person }));
+  if (person === LIVE) people.push({ id: "You", low: p.phi, you: true });
+  const t = new Date(), nowHour = t.getHours() + t.getMinutes() / 60;
+  const liveLevel = person === LIVE && live?.now && !live.now.asleep && !live.now.probably_asleep && live.now.stale_hours < 2 ? live.now.level : null;
+  const now = { hour: nowHour, color: liveLevel ? LEVEL_COLOR[liveLevel] : "#fff", label: "now, " + clockLabel(nowHour) };
   const lows = PEOPLE.map(w => D.people[w].phi);
   let center;
   if (focus) {
     const later = PEOPLE.filter(w => w !== person && D.people[w].phi > p.phi).length;
-    center = { big: p.phi_label, small: `your low point\nearlier than ${later} of ${PEOPLE.length - 1} others` };
+    const others = PEOPLE.filter(w => w !== person).length;
+    center = { big: p.phi_label, small: `your low point\nearlier than ${later} of ${others} ${person === LIVE ? "participants" : "others"}` };
   } else {
     center = { big: `${(Math.max(...lows) - Math.min(...lows)).toFixed(1)} h`, small: "spread between\neveryone's low points" };
   }
-  RingChart.render($("ring"), { phases, sleep, events, people, center });
+  RingChart.render($("ring"), { phases, sleep, events, people, center, now });
   $("ringsub").textContent = focus
-    ? "Midnight at the top. The colored band is your day's phases, the hatched part is your usual sleep, marks on the edge are your plans. Gray dots are everyone else's low point; the white one is you."
+    ? "Midnight at the top; the white hand is now. The colored band is your day's phases, the hatched part is your usual sleep, marks on the edge are your plans. Gray dots are everyone else's low point; the white one is you."
     : "Midnight at the top. Each dot is one person's low point, when their heart rate bottoms out. The band shows the typical day's phases. Pick yourself to see yours.";
   const avg = r => { const s = r.stats || {};          // real averages, shown on hover
     return `Real averages from ${r.n_hours} hours, ${r.n_people} people: heart rate ${Math.round(s.hr ?? 0)} bpm, ${Math.round(s.steps ?? 0)} steps/hr, up ${(s.hours_awake ?? 0).toFixed(1)} h`; };
@@ -593,7 +609,7 @@ function drawClock() {
                   marker: { symbol: "triangle-down", size: 14, color: "#f5f5f7" } });
     const steady = REGION.plateau?.range, late = REGION.late?.range;
     const tile = (label, value) => `<div class="tile"><span>${label}</span><b title="${value}">${value}</b></div>`;
-    $("pname").textContent = `${person}'s body clock`;
+    $("pname").textContent = `${possessive(person)} body clock`;
     $("psummary").innerHTML = `<div class="tiles">` + tile("Low point", p.phi_label) + tile("Usually up", p.wake_label) +
       tile("Sleep", p.sleep_hours.toFixed(1) + " h") +
       (steady ? tile("Best stretch", `${clockLabel(p.phi + steady[0])}–${clockLabel(p.phi + steady[1])}`) : "") + `</div>` +
@@ -642,7 +658,7 @@ function drawDay() {
       <div class="tl-chips" style="height:${Math.max(1, lanes.length) * 34}px">${chips ||
         '<span class="hint" style="position:absolute;top:6px;left:0">Add your plans to see them here.</span>'}</div>
       <div class="tl-bar">${bar}</div><div class="tl-ticks">${ticks}</div></div>`;
-  $("dayname").textContent = `${person}'s day`;
+  $("dayname").textContent = `${possessive(person)} day`;
   $("daysub").textContent = plan
     ? `Green = good time, yellow = okay, red = rough time, gray = you're usually asleep${plan.wake != null ? ` (waking at ${clockLabel(plan.wake)})` : ""}.`
     : "Your day's phases in your own clock time. Add plans to see where they land.";
@@ -654,7 +670,7 @@ function renderPlan() {
   if (!plan) { $("plan").innerHTML = ""; return; }
   if (!plan.events.length) { $("plan").innerHTML = `<p class="empty">No activities with times found. Try "gym at 5pm" or "class 10 to 11:30".</p>`; return; }
   const who = [plan.person, ...(plan.compare ? [plan.compare] : [])];
-  const head = who.map(w => `<th>${w} · low ${D.people[w].phi_label}</th>`).join("");
+  const head = who.map(w => `<th>${nameOf(w)} · low ${D.people[w].phi_label}</th>`).join("");
   const rows = plan.events.map(ev => `<tr><td><b>${ev.label}</b><br><span class="hint">${clockLabel(ev.start)}–${clockLabel(ev.start + ev.dur)}</span></td>` +
     who.map(w => {
       const p = D.people[w], r = eventRisk(ev.start, ev.dur, p, planWake(p), planSleep(p)), lv = level(r);
@@ -669,6 +685,43 @@ function renderPlan() {
 }
 
 function redraw() { drawRing(); drawClock(); drawDay(); renderPlan(); }
+
+// ---------- live band: live.json is written by sensorbio-mapper/live.py -------------
+function renderLive() {
+  const n = live.now || {}, age = live.reading_age_min, fresh = age != null && age <= 30;
+  let main;
+  if (n.asleep) main = "Asleep right now";
+  else if (n.hour == null) main = "No awake readings in the last 3 days yet";
+  else if (n.stale_hours >= 2) main = `Last awake reading at ${clockLabel(n.hour)}, probably asleep since`;
+  else if (n.probably_asleep) main = "Probably asleep <span class=\"hint\">(still, heart rate at your sleeping level; the band reports sleep after you wake)</span>";
+  else main = `${REGION[n.region]?.name || "On the map"} <span class="pill ${n.level || "asleep"}">${n.level ? SAY[n.level] : "no score"}</span>`;
+  const bits = [];
+  if (n.hr != null && !n.asleep && !n.probably_asleep) bits.push(`heart rate ${Math.round(n.hr)} bpm`);
+  if (n.steps != null && !n.asleep && !n.probably_asleep) bits.push(`${n.steps} steps this hour`);
+  if (n.hours_awake != null && !n.asleep && !n.probably_asleep) bits.push(`up ${n.hours_awake} h`);
+  bits.push(`low point ${live.phi_label}${live.fit_source === "group" ? " (group estimate until there's a full day of data)" : ""}`);
+  $("livecard").style.display = "flex";
+  $("livecard").innerHTML = `<span class="pulse ${fresh ? "" : "stale"}"></span>
+    <div class="grow"><div class="hint">LIVE FROM THE BAND · newest reading ${age != null ? Math.round(age) + " min old" : "unknown"}</div>
+      <div class="big">${main}</div><div class="hint">${bits.join(" · ")}</div></div>
+    <button id="liveshow">${icon("heart")}See my day</button>`;
+  $("liveshow").onclick = () => { $("person").value = LIVE; redraw(); };
+}
+async function pollLive() {
+  try {
+    const r = await fetch("live.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return;
+    live = await r.json();
+  } catch { return; }                                           // no live.json: just the static site
+  D.people[LIVE] = { phi: live.phi, phi_label: live.phi_label, baseline: live.baseline, amp: live.amp, d: live.d,
+                     wake_hour: live.wake_hour, wake_label: live.wake_label, sleep_hours: live.sleep_hours, hours: [] };
+  if (![...$("person").options].some(o => o.value === LIVE))
+    $("person").options[0].insertAdjacentHTML("afterend", `<option value="${LIVE}">You (live) (low point ${live.phi_label})</option>`);
+  renderLive();
+  redraw();
+  if ($("explore").open) renderGraph();
+}
+
 
 // ---------- controls ------------------------------------------------------------
 const option = w => `<option value="${w}">${w} (low point ${D.people[w].phi_label})</option>`;
@@ -778,6 +831,9 @@ function renderGraph() {
   for (const [a, b] of GL) html += `<line x1="${N[a].x}" y1="${N[a].y}" x2="${N[b].x}" y2="${N[b].y}" stroke="#48484a" stroke-width="${0.004 * z}"/>`;
   N.forEach((g, i) => html += `<circle data-i="${i}" cx="${g.x}" cy="${g.y}" r="${radius(g)}" fill="${g.n.color}"
       stroke="${G.sel === i ? "#fff" : "#000"}" stroke-width="${(G.sel === i ? 0.008 : 0.003) * z}" style="cursor:pointer"/>`);
+  const liveNode = live?.now && !live.now.asleep && !live.now.probably_asleep ? GI[live.now.node] : undefined;   // where the band is now
+  if (liveNode !== undefined) { const g = N[liveNode];
+    html += `<circle cx="${g.x}" cy="${g.y}" r="${radius(g) + 0.03}" fill="none" stroke="#30d158" stroke-width="${0.008 * z}"><title>You, live</title></circle>`; }
   for (const r of D.regions.filter(r => r.key !== "asleep")) {                   // label each region at its dots' centre
     const mine = N.filter(g => g.n.region === r.key);
     if (!mine.length) continue;
@@ -840,6 +896,9 @@ if (D.sample || D.public) {
 }
 idleStatus();
 redraw();
+pollLive();
+setInterval(pollLive, 60000);
+setInterval(drawRing, 60000);              // keep the now-hand moving
 window.addEventListener("resize", () => drawDay());
 </script>
 </body>

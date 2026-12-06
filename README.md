@@ -21,7 +21,8 @@ raw export ─► hourly table ─► circadian fit ─► body clock + HR exces
 | 4 | `sensorbio-mapper/mapper.py` | Mapper with the body-clock circle as the lens, per-person z-scores, twilight coloring |
 | 5 | `sensorbio-mapper/circadian_card.py` | One figure per person: HR rhythm with the HR low marked, plus one day of fatigue risk |
 | 6 | `sensorbio-mapper/planner.py` | Read a calendar `.ics`, convert each event to that person's body clock, flag bad times, suggest better ones |
-| 7 | `sensorbio-mapper/export_web.py`, `web/index.html` | The website (below) |
+| 7 | `sensorbio-mapper/export_web.py`, `web/index.html`, `web/ring.js` | The website (below) |
+| 8 | `sensorbio-mapper/live.py` | Live: the band's newest hour on the map |
 
 ## Fatigue risk: sleep pressure + body clock
 
@@ -107,6 +108,26 @@ python run_pipeline.py --hourly synthetic_hourly.csv --sample
 python deploy.py
 ```
 
+
+## Live from the band
+
+`sensorbio-mapper/live.py` puts a wearer's newest hour on the map, every 2 minutes:
+
+1. fetch their last 3 days from the Sensor Bio REST API (heart rate and HRV every 5–10 min, hourly steps, sleep sessions)
+2. fit **their own** rhythm, giving their low point (or the group's typical one until there's a day of data)
+3. place the newest awake hour: Mapper nodes at a similar body-clock time, then the closest match on heart rate, HRV, steps, time awake and sleep (the API has no skin temperature)
+4. write `live.json` next to the website. The page shows a "Right now" card, a "You (live)" person, a now-hand on the ring, and outlines the live node in the explorer.
+
+The API only reports a sleep after it ends, so an hour with no steps and heart rate at the wearer's sleeping level is shown as "probably asleep" instead of a rough late-night hour.
+
+```bash
+echo 'SENSORBIO_API_KEY=your-organization-key' > .env       # git-ignored; never commit it
+python run_pipeline.py /path/to/JID_folder                   # builds output/web
+python sensorbio-mapper/live.py --participant "you@utexas.edu" &   # name, email or user id
+python serve.py
+```
+
+The API client and parsers (`sensorbio-mapper/sensorbio_api.py`) come from the teammate's `feed` package, which was checked against the live API. Live mode is tested against a fake API with the same response shapes (`tests/test_live.py`).
 
 ## Reading the outputs
 
