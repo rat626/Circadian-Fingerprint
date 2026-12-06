@@ -94,3 +94,20 @@ def test_phi_to_clock():
     assert phi_to_clock(5.0833) == "5:05 AM"
     assert phi_to_clock(13.5) == "1:30 PM"
     assert phi_to_clock(0) == "12:00 AM"
+
+
+def test_website_export_full_and_public(table, tmp_path):
+    from export_web import build_web_data, write_site
+    from mapper import run_mapper
+    hourly, fits = table
+    prepared, graph, summary = run_mapper(hourly.copy(), None, tmp_path / "mapper")
+    full = build_web_data(hourly, fits, prepared, graph, summary)
+    public = build_web_data(hourly, fits, prepared, graph, summary, public=True, sample=True)
+
+    assert len(full["nodes"]) == len(graph["nodes"])               # the real Mapper nodes, all of them
+    assert all(set(n["z"]) == set(full["mapper"]["features"]) for n in full["nodes"])
+    assert sum(len(p["hours"]) for p in full["people"].values()) == len(hourly)
+    assert sum(len(p["hours"]) for p in public["people"].values()) == 0   # nothing hour-by-hour goes public
+    assert public["public"] and public["sample"]
+    page = write_site(public, tmp_path / "site")
+    assert (page.parent / "data.js").exists() and page.exists()

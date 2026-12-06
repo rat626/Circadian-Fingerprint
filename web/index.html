@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Circadian Fingerprint</title>
+<script src="plotly.min.js"></script>
+<script>window.Plotly || document.write('<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"><\/script>')</script>
+<script src="data.js"></script>
+<style>
+  :root { --bg:#000; --card:#1c1c1e; --card2:#2c2c2e; --ink:#f5f5f7; --muted:#98989f; --line:#38383a;
+          --good:#30d158; --okay:#ffd60a; --rough:#ff453a; --sleep:#636366; --accent:#0a84ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue",Inter,sans-serif; -webkit-font-smoothing:antialiased; }
+  header { padding:28px 32px 10px; display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:16px; }
+  header h1 { margin:0; font-size:34px; font-weight:700; letter-spacing:-.5px; }
+  header p { margin:6px 0 0; color:var(--muted); font-size:15px; max-width:640px; line-height:1.45; }
+  .controls { display:flex; gap:12px; align-items:flex-end; }
+  .controls label { font-size:12px; color:var(--muted); display:flex; flex-direction:column; gap:5px; font-weight:600; text-transform:uppercase; letter-spacing:.4px; }
+  select, button, textarea, input[type=file] { font:inherit; font-size:15px; }
+  select { padding:9px 12px; border:0; border-radius:12px; background:var(--card2); color:var(--ink); min-width:200px; }
+  .grid { display:grid; grid-template-columns:minmax(480px,1.15fr) minmax(400px,1fr); gap:18px; padding:10px 32px 18px; }
+  .card { background:var(--card); border-radius:22px; padding:20px 22px; }
+  .card h2 { font-size:20px; margin:0 0 6px; font-weight:700; letter-spacing:-.2px; }
+  .sub { color:var(--muted); font-size:14px; margin:0 0 10px; line-height:1.45; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:10px; margin:10px 0 6px; }
+  .tile { background:var(--card2); border-radius:16px; padding:12px 14px; }
+  .tile b { display:block; font-size:24px; font-weight:700; letter-spacing:-.3px; }
+  .tile span { font-size:12px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.3px; }
+  .summary { font-size:15px; line-height:1.5; color:#d1d1d6; margin:8px 0 4px; }
+  .summary b { color:var(--ink); }
+  #clock { height:240px; } #dayplot { height:250px; } #map { height:520px; }
+  .planner { padding:0 32px 18px; }
+  textarea { width:100%; min-height:80px; padding:14px; border:0; border-radius:16px; background:var(--card2); color:var(--ink); resize:vertical; line-height:1.4; }
+  textarea::placeholder { color:#6e6e73; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+  button { padding:10px 18px; border-radius:999px; border:0; background:var(--card2); color:var(--ink); cursor:pointer; font-weight:600; }
+  button:hover { filter:brightness(1.15); }
+  button.primary { background:var(--accent); color:#fff; }
+  button.rec { background:var(--rough); color:#fff; }
+  button:disabled { opacity:.4; cursor:not-allowed; }
+  input[type=file] { font-size:13px; color:var(--muted); }
+  .hint { font-size:13px; color:var(--muted); }
+  .hint select { min-width:170px; font-size:14px; padding:7px 10px; }
+  table { width:100%; border-collapse:collapse; font-size:15px; }
+  th { text-align:left; font-weight:600; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.3px; padding:8px 6px; }
+  td { border-top:1px solid var(--line); padding:12px 6px; vertical-align:top; }
+  .pill { display:inline-block; padding:4px 11px; border-radius:999px; font-size:13px; font-weight:700; color:#000; }
+  .low { background:var(--good); } .moderate { background:var(--okay); } .high { background:var(--rough); color:#fff; } .asleep { background:var(--sleep); color:#fff; }
+  .phasekey { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:12.5px; color:var(--muted); margin-top:6px; }
+  .note { font-size:12.5px; color:var(--muted); margin:10px 0 0; line-height:1.45; }
+  .empty { color:var(--muted); font-size:14px; padding:12px 0; }
+  .maprow { display:grid; grid-template-columns:minmax(420px,1.15fr) minmax(300px,1fr); gap:18px; align-items:start; }
+  .regions { display:grid; gap:10px; }
+  .region { background:var(--card2); border-radius:14px; padding:10px 12px; font-size:13.5px; line-height:1.4; color:#d1d1d6; }
+  .region b { color:var(--ink); font-size:14.5px; }
+  .region .nums { color:var(--muted); font-size:12.5px; }
+  .dot { display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:7px; vertical-align:-1px; }
+  details { margin-top:12px; font-size:13.5px; color:var(--muted); line-height:1.5; }
+  details summary { cursor:pointer; color:#d1d1d6; }
+  details.card { margin:0; }
+  details.card > summary { font-size:15px; }
+  .explore-grid { display:grid; grid-template-columns:minmax(420px,1.4fr) minmax(280px,1fr); gap:18px; margin-top:14px; }
+  #graph { width:100%; height:520px; background:#0b0b0d; border-radius:16px; cursor:grab; touch-action:none; }
+  #graph text { font-size:.05px; fill:#f5f5f7; pointer-events:none; font-weight:700; }
+  #nodeinfo { font-size:14.5px; color:#d1d1d6; line-height:1.5; }
+  #nodeinfo h3 { margin:0 0 6px; color:var(--ink); font-size:18px; }
+  #nodeinfo ul { padding-left:18px; margin:6px 0; }
+  input[type=range] { accent-color:var(--accent); vertical-align:middle; }
+  @media (max-width:1100px) { .grid, .maprow, .explore-grid { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Circadian Fingerprint</h1>
+    <p>Your body runs on its own clock. We find when your heart rate bottoms out each day and use that to show
+       when you're at your best, and where your plans land.</p>
+  </div>
+  <div class="controls">
+    <label>Who are you? <select id="person"></select></label>
+    <label id="daylabel">Show path for <select id="day"></select></label>
+  </div>
+</header>
+
+<div id="banner" style="display:none;margin:4px 32px 4px;padding:10px 14px;border-radius:14px;background:#2c2416;color:#ffd60a;font-size:13.5px;"></div>
+
+<div class="grid">
+  <div style="display:flex;flex-direction:column;gap:16px;">
+    <div class="card">
+      <h2 id="pname"></h2>
+      <div class="summary" id="psummary"></div>
+      <div id="clock"></div>
+    </div>
+    <div class="card">
+      <h2 id="dayname">Your day</h2>
+      <p class="sub" id="daysub"></p>
+      <div id="dayplot"></div>
+      <div class="phasekey" id="phasekey"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Plan your day</h2>
+    <p class="sub">Type or say it: "wake up at 8, class 9 to 10:30, gym at 5pm, study 10pm to 12:30".</p>
+    <textarea id="routine" placeholder="Wake up at 8, class 9 to 10:30, gym at 5pm, study 10pm to 12:30"></textarea>
+    <div class="row">
+      <button class="primary" id="go">Check my day</button>
+      <button id="mic">🎤 Speak</button>
+      <button id="example">Example</button>
+      <button id="clear">Clear</button>
+    </div>
+    <div class="row">
+      <label class="hint">Compare with a friend <select id="compare"><option value="">nobody</option></select></label>
+      <label class="hint" style="display:flex;gap:6px;align-items:center;">or upload a calendar (.ics) <input type="file" id="ics" accept=".ics,text/calendar"></label>
+    </div>
+    <p class="note" id="micnote"></p>
+    <div id="plan" style="margin-top:10px;"></div>
+  </div>
+</div>
+
+<div class="planner">
+  <div class="card">
+    <h2>Where you sit among everyone</h2>
+    <p class="sub" id="mapsub"></p>
+    <div class="maprow">
+      <div id="map"></div>
+      <div class="regions" id="regions"></div>
+    </div>
+    <details>
+      <summary>How is this map made?</summary>
+      <p>These are the real nodes and links from our Mapper run (topological data analysis): each dot groups waking hours,
+      from any person, that sit at a similar point in their own body clock <i>and</i> look alike in heart rate, HRV, steps,
+      wrist temperature, sleep and time awake (each person compared with their own average). Lines join groups that share hours.
+      Dots sit around the ring at their body-clock time (low point at the top, clockwise); workout groups are drawn just inside
+      the ring. Region boundaries are body-clock ranges we picked after reading the data; the numbers are real averages.</p>
+    </details>
+  </div>
+</div>
+
+<div class="planner">
+  <details class="card" id="explore">
+    <summary><b>For the curious: explore the raw Mapper graph</b> <span class="hint">(drag, zoom, rotate, click a dot)</span></summary>
+    <div class="explore-grid">
+      <div>
+        <svg id="graph" viewBox="-1 -1 2 2"></svg>
+        <div class="row"><label class="hint">Rotate <input type="range" id="rotate" min="0" max="360" value="0"></label>
+          <button id="relayout">Shake it</button><span class="hint">Scroll to zoom, drag dots to move them.</span></div>
+      </div>
+      <div id="nodeinfo" class="sub">Click a dot to see what makes that group of hours different.</div>
+    </div>
+  </details>
+</div>
+
+<script>
+const D = window.DATA, S = D.settings, $ = id => document.getElementById(id);
+const PEOPLE = Object.keys(D.people).sort((a, b) => +a.slice(1) - +b.slice(1) || a.localeCompare(b));
+const NODE = Object.fromEntries(D.nodes.map(n => [n.id, n]));
+const REGION = Object.fromEntries(D.regions.map(r => [r.key, r]));
+const TIMED = D.regions.filter(r => r.range);            // regions that are parts of the day
+const PALETTE = ["#ff375f","#30d158","#0a84ff","#ff9f0a","#bf5af2","#64d2ff","#ffd60a","#ac8e68"];
+const LEVEL_COLOR = { low: "#30d158", moderate: "#ffd60a", high: "#ff453a", asleep: "#636366" };
+// One bright color per phase of the day (Apple-style); the same colors everywhere on the page
+const PHASE_COLOR = { ramp: "#5e5ce6", plateau: "#64d2ff", winddown: "#ff9f0a", late: "#bf5af2", workout: "#ff375f", asleep: "#636366" };
+D.regions.forEach(r => r.color = PHASE_COLOR[r.key] || r.color);
+D.nodes.forEach(n => n.color = PHASE_COLOR[n.region] || n.color);
+const GRID = { gridcolor: "#2c2c2e", zerolinecolor: "#3a3a3c", linecolor: "#3a3a3c", tickfont: { color: "#98989f" } };
+const TPL = { layout: { paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+  font: { color: "#d1d1d6", family: "-apple-system, BlinkMacSystemFont, Helvetica Neue, sans-serif" },
+  xaxis: GRID, yaxis: GRID, hoverlabel: { bgcolor: "#2c2c2e", bordercolor: "#2c2c2e", font: { color: "#f5f5f7" } } } };
+const TICKS = { tickvals: [0,3,6,9,12,15,18,21,24], ticktext: ["12a","3a","6a","9a","12p","3p","6p","9p","12a"] };
+let plan = null;
+
+// ---------- helpers ---------------------------------------------------------
+const mod24 = h => ((h % 24) + 24) % 24;
+const circDiff = (a, b) => Math.abs(mod24(a - b + 12) - 12);
+function clockLabel(h) {
+  const m = Math.round(mod24(h) * 60) % 1440, hh = Math.floor(m / 60), mm = m % 60;
+  return `${(hh % 12) || 12}${mm ? ":" + String(mm).padStart(2, "0") : ""} ${hh < 12 ? "AM" : "PM"}`;
+}
+const ringXY = (bc, r = 1) => [r * Math.sin(2 * Math.PI * bc / 24), r * Math.cos(2 * Math.PI * bc / 24)];
+const hrCurve = (p, t) => p.baseline - p.amp * Math.cos(2 * Math.PI * (t - p.phi) / 24);
+const splitBand = (s, d) => s + d <= 24 ? [[s, s + d]] : [[s, 24], [0, s + d - 24]];
+const sign = x => (x >= 0 ? "+" : "") + x.toFixed(1);
+
+// Two-process fatigue risk (same formula as sensorbio-mapper/fatigue.py)
+function riskAt(h, p, wake = p.wake_hour, sleep = p.sleep_hours) {
+  const awake = mod24(h - wake);
+  if (awake > 24 - sleep) return null;                         // normally asleep then
+  const eff = awake + Math.max(0, S.sleep_need - sleep);
+  return eff / S.critical_wake + S.circadian_weight * Math.cos(2 * Math.PI * (h - p.phi) / 24);
+}
+const level = r => r === null || r === undefined ? "asleep" : r > S.risk_threshold ? "high" : r > 0.5 ? "moderate" : "low";
+const SAY = { low: "good time", moderate: "okay", high: "rough time", asleep: "you're usually asleep" };
+function eventRisk(start, dur, p, wake, sleep) {
+  let worst = null;
+  for (let s = 0; s <= dur + 1e-9; s += 0.25) {
+    const r = riskAt(start + s, p, wake, sleep);
+    if (r === null) return null;
+    worst = worst === null ? r : Math.max(worst, r);
+  }
+  return worst;
+}
+function bestStart(dur, p, wake, sleep) {
+  let best = null;
+  for (let o = 0.5; o < 24; o += 0.25) {
+    const s = mod24(wake + o), r = eventRisk(s, dur, p, wake, sleep);
+    if (r !== null && (best === null || r < best.r - 1e-9)) best = { s, r };
+  }
+  return best;
+}
+const planWake = p => plan?.wake ?? p.wake_hour;
+const planSleep = p => p.sleep_hours;
+const regionAtClock = (h, p) => TIMED.find(r => { const bc = mod24(h - p.phi); return bc >= r.range[0] && bc < r.range[1]; });
+
+// ---------- routine parsing (typed or spoken) -------------------------------
+const T = "(noon|midnight|\\d{1,2}(?::\\d{2})?\\s*(?:a\\.?m\\.?|p\\.?m\\.?)?)";
+const RANGE = new RegExp("(?:from\\s+)?" + T + "\\s*(?:-|–|to|until|till)\\s*" + T, "i");
+const SINGLE = new RegExp("(?:\\b(?:at|@|around|by|from)\\s+" + T + ")|(\\d{1,2}(?::\\d{2})?\\s*(?:a\\.?m\\.?|p\\.?m\\.?)|\\d{1,2}:\\d{2}|noon|midnight)", "i");
+const ACTIVE = /\b(gym|run|running|workout|work out|exercise|practice|lift|lifting|soccer|basketball|swim|yoga|climb|tennis|hike)\b/i;
+
+function parseTok(tok) {
+  tok = tok.toLowerCase().replace(/\./g, "").trim();
+  if (tok === "noon") return { h: 12, half: "pm" };
+  if (tok === "midnight") return { h: 0, half: "am" };
+  const m = tok.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/);
+  if (!m) return null;
+  const h = +m[1] + (m[2] ? +m[2] / 60 : 0);
+  return h > 24 ? null : { h, half: m[3] || null };
+}
+// Turn "9" into 9 AM or 9 PM using am/pm, then hints, then common sense
+function resolve(t, kind, chunk) {
+  const h = t.h;
+  if (t.half === "pm") return h < 12 ? h + 12 : h;
+  if (t.half === "am") return h >= 12 ? h - 12 : h;
+  if (h >= 13) return h;                                        // 24-hour clock
+  if (kind === "wake") return h;                                // "wake at 9" = 9 AM
+  if (kind === "bed") return h === 12 ? 0 : (h >= 7 ? h + 12 : h);
+  if (/\bmorning\b/i.test(chunk)) return h === 12 ? 0 : h;
+  if (/\b(evening|night|tonight)\b/i.test(chunk)) return h < 12 ? h + 12 : h;
+  return h === 12 ? 12 : (h <= 7 ? h + 12 : h);                // 1-7 afternoon, 8-11 morning
+}
+function cleanLabel(chunk) {
+  const s = chunk.replace(RANGE, " ").replace(SINGLE, " ").replace(/\d/g, " ")
+    .replace(/\b(i|i'm|im|i'll|ill|will|have|has|go|going|to|at|from|then|and|my|a|an|the|around|until|till|by|in|on|for|do|got|get|some|after|that|am|pm|noon|midnight|morning|evening|tonight|night|o'?clock)\b/gi, " ")
+    .replace(/[^a-z' ]/gi, " ").trim().split(/\s+/).filter(Boolean).join(" ");
+  return s ? s[0].toUpperCase() + s.slice(1) : "Event";
+}
+function parseRoutine(text) {
+  const out = { wake: null, bed: null, events: [] };
+  const chunks = text.split(/[,;\n]|\.\s|\band then\b|\bthen\b|\bafter that\b|\band\b/i).map(s => s.trim()).filter(Boolean);
+  for (const chunk of chunks) {
+    const kind = /\b(wake|woke|waking|get up|up at)\b/i.test(chunk) ? "wake"
+               : /\b(bed|go to sleep|going to sleep|fall asleep|sleep at|crash)\b/i.test(chunk) ? "bed" : "event";
+    let start = null, end = null;
+    const r = chunk.match(RANGE);
+    if (r) {
+      const a = parseTok(r[1]), b = parseTok(r[2]);
+      if (a && b) {
+        if (b.half && !a.half) {                                 // "2 to 3pm": start is the latest fit before the end
+          end = resolve(b, kind, chunk);
+          const fits = [a.h, a.h + 12].filter(x => x < 24 && x <= end);
+          start = fits.length ? Math.max(...fits) : resolve(a, kind, chunk);
+        } else {
+          start = resolve(a, kind, chunk);
+          end = b.half ? resolve(b, kind, chunk) : mod24([b.h, b.h + 12, b.h + 24].find(x => x > start));
+        }
+      }
+    } else {
+      const s = chunk.match(SINGLE);
+      if (s) { const t = parseTok(s[1] || s[2]); if (t) start = resolve(t, kind, chunk); }
+    }
+    if (start === null) continue;
+    if (kind === "wake") { out.wake = start; continue; }
+    if (kind === "bed") { out.bed = start; continue; }
+    out.events.push({ label: cleanLabel(chunk), start, dur: end === null ? 1 : (mod24(end - start) || 1) });
+  }
+  return out;
+}
+
+// ---------- calendar (.ics) ---------------------------------------------------
+function parseICS(text) {
+  const lines = text.replace(/\r?\n[ \t]/g, "").split(/\r?\n/), events = []; let cur = null;
+  const toDate = (key, v) => {
+    if (/VALUE=DATE/.test(key) && !v.includes("T")) return null;
+    const m = v.match(/(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)/);
+    if (!m) return null;
+    return m[7] ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5])) : new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]);
+  };
+  for (const line of lines) {
+    if (line === "BEGIN:VEVENT") cur = {};
+    else if (line === "END:VEVENT" && cur) { if (cur.start) events.push(cur); cur = null; }
+    else if (cur && line.includes(":")) {
+      const i = line.indexOf(":"), key = line.slice(0, i), v = line.slice(i + 1);
+      if (key.startsWith("DTSTART")) cur.start = toDate(key, v);
+      else if (key.startsWith("DTEND")) cur.end = toDate(key, v);
+      else if (key.startsWith("SUMMARY")) cur.label = v.replace(/\\,/g, ",");
+    }
+  }
+  return events.filter(e => e.start).map(e => ({
+    label: e.label || "Event", start: e.start.getHours() + e.start.getMinutes() / 60,
+    dur: e.end ? Math.max(0.25, (e.end - e.start) / 3.6e6) : 1 }));
+}
+
+// ---------- place an event on the map ----------------------------------------
+function placeEvent(ev, person) {
+  const p = D.people[person], bc = mod24(ev.start + ev.dur / 2 - p.phi);
+  const risk = eventRisk(ev.start, ev.dur, p, planWake(p), planSleep(p));
+  if (risk === null) return { bc, risk, node: null, xy: ringXY(bc, 1.0) };
+  const active = ACTIVE.test(ev.label);
+  let pool = D.nodes.filter(n => (n.region === "workout") === active && circDiff(n.body_clock, bc) <= 1.5);
+  if (!pool.length) pool = D.nodes.filter(n => n.region !== "workout");
+  pool.sort((a, b) => {
+    const gap = circDiff(a.body_clock, bc) - circDiff(b.body_clock, bc);
+    if (Math.abs(gap) > 0.75) return gap;                       // nearest body clock first,
+    return ((b.by_person[person] || 0) * 3 + b.n_hours) - ((a.by_person[person] || 0) * 3 + a.n_hours); // then where they usually are
+  });
+  return { bc, risk, node: pool[0], xy: [pool[0].x, pool[0].y] };
+}
+
+// ---------- state map ---------------------------------------------------------
+function drawMap() {
+  const person = $("person").value, day = $("day").value, focus = person !== "all";
+  const traces = [];
+  const ring = [...Array(97).keys()].map(i => ringXY(i / 4));
+  traces.push({ x: ring.map(r => r[0]), y: ring.map(r => r[1]), mode: "lines", hoverinfo: "skip", showlegend: false,
+                line: { color: "#26262a", width: 22, shape: "spline" } });
+  const ex = [], ey = [];
+  for (const [a, b] of D.links) { ex.push(NODE[a].x, NODE[b].x, null); ey.push(NODE[a].y, NODE[b].y, null); }
+  traces.push({ x: ex, y: ey, mode: "lines", hoverinfo: "skip", showlegend: false, line: { color: "#48484a", width: 1 } });
+
+  const mine = n => n.by_person[person] || 0;
+  traces.push({
+    x: D.nodes.map(n => n.x), y: D.nodes.map(n => n.y), mode: "markers", showlegend: false,
+    marker: { size: D.nodes.map(n => !focus ? 7 + 3.2 * Math.sqrt(n.n_hours) : mine(n) ? 8 + 4 * Math.sqrt(mine(n)) : 6),
+              color: D.nodes.map(n => n.color), opacity: D.nodes.map(n => !focus || mine(n) ? 1 : 0.15),
+              line: { color: "#000", width: 1 } },
+    customdata: D.nodes.map(n => [REGION[n.region]?.name || "", n.body_clock.toFixed(1), n.state,
+      Math.round(n.hr), Math.round(n.rmssd), Math.round(n.steps), n.hours_awake.toFixed(1),
+      n.hr_excess === undefined ? "–" : sign(n.hr_excess), n.n_hours, n.n_people, focus ? mine(n) : 0]),
+    hovertemplate: "<b>%{customdata[0]}</b> · ~%{customdata[1]} h after the low point<br>" +
+      "heart rate %{customdata[3]} · %{customdata[5]} steps/hr · up for %{customdata[6]} h<br>%{customdata[8]} hours from %{customdata[9]} people" +
+      (focus ? `<br>${person}: %{customdata[10]} hours here` : "") + "<extra></extra>",
+  });
+
+  if (focus && day) {                                             // one day's path, broken where hours are missing
+    const hrs = D.people[person].hours.filter(h => h.date === day && h.node);
+    const xs = [], ys = [], txt = [];
+    hrs.forEach((h, i) => {
+      if (i && h.hour - hrs[i - 1].hour > 1) { xs.push(null); ys.push(null); txt.push(null); }
+      xs.push(NODE[h.node].x); ys.push(NODE[h.node].y); txt.push(`${day} ${clockLabel(h.hour)}`);
+    });
+    traces.push({ x: xs, y: ys, text: txt, hoverinfo: "text", mode: "lines+markers", showlegend: false,
+                  line: { color: "#f5f5f7", width: 2, dash: "dot" }, marker: { size: 4, color: "#f5f5f7" } });
+  }
+
+  if (plan) {
+    const who = [[plan.person, "star", 0], ...(plan.compare ? [[plan.compare, "diamond", 1]] : [])];
+    for (const [w, symbol, k] of who) {
+      const placed = plan.events.map(ev => ({ ev, ...placeEvent(ev, w) }));
+      traces.push({
+        x: placed.map(p => p.xy[0] + k * 0.06), y: placed.map(p => p.xy[1] + k * 0.06),
+        mode: "markers+text", showlegend: false, text: placed.map((_, i) => String(i + 1)),
+        textfont: { size: 10, color: "#fff" },
+        marker: { symbol, size: 25, color: placed.map(p => LEVEL_COLOR[level(p.risk)]), line: { color: "#fff", width: 1.5 } },
+        hovertext: placed.map(p => `${w}: ${p.ev.label}, ${clockLabel(p.ev.start)}<br>${SAY[level(p.risk)]}` +
+                                   (p.node ? `<br>${REGION[p.node.region]?.name}` : "")),
+        hoverinfo: "text",
+      });
+    }
+  }
+
+  const ann = D.regions.map(r => ({ x: r.x, y: r.y, text: `<b>${r.name}</b>`, showarrow: false,
+                                     font: { size: 13, color: "#f5f5f7" }, bgcolor: "rgba(28,28,30,.85)", borderpad: 4 }));
+  for (const [h, txt] of [[6, "+6 h"], [12, "+12 h"], [18, "+18 h"]]) {
+    const [x, y] = ringXY(h, 1.42); ann.push({ x, y, text: txt, showarrow: false, font: { size: 11, color: "#a29eb0" } });
+  }
+  Plotly.react("map", traces, { template: TPL,
+    margin: { l: 4, r: 4, t: 4, b: 4 }, hovermode: "closest",
+    xaxis: { visible: false, range: [-1.6, 1.6] }, yaxis: { visible: false, range: [-1.5, 1.35], scaleanchor: "x" }, annotations: ann,
+  }, { displayModeBar: false, responsive: true });
+
+  $("mapsub").textContent = focus
+    ? `Each dot is a state people were in. ${person}'s dots are lit up (bigger = more of their hours).` + (day ? ` Dotted line = their ${day}.` : "") + " Stars = your plans. Top = low point, then clockwise through the day."
+    : "Each dot is a state people were in, grouped from everyone's data. Top = body's low point, then clockwise through the day.";
+}
+
+// ---------- heart-rate rhythm card -------------------------------------------
+function drawClock() {
+  const person = $("person").value, t = [...Array(97).keys()].map(i => i / 4), traces = [];
+  if (person === "all") {
+    PEOPLE.forEach((w, i) => {
+      const p = D.people[w], c = PALETTE[i % PALETTE.length];
+      traces.push({ x: t, y: t.map(h => hrCurve(p, h)), mode: "lines", name: `${w} · ${p.phi_label}`, line: { color: c, width: 2 } });
+      traces.push({ x: [p.phi], y: [p.baseline - p.amp], mode: "markers", showlegend: false, hoverinfo: "skip",
+                    marker: { symbol: "triangle-down", size: 10, color: c } });
+    });
+    const lows = PEOPLE.map(w => D.people[w].phi);
+    $("pname").textContent = "Everyone has a different body clock";
+    $("psummary").innerHTML = `Each line is one person's heart rate across the day; ▼ is when it bottoms out (their body's low point).
+      Those low points are spread over <b>${(Math.max(...lows) - Math.min(...lows)).toFixed(1)} hours</b>, so 9 AM is the morning for one person
+      and the middle of the night for another. <b>Pick yourself above.</b>`;
+  } else {
+    const p = D.people[person];
+    traces.push({ x: t, y: t.map(h => hrCurve(p, h)), mode: "lines", name: "your heart-rate rhythm", line: { color: "#ff375f", width: 3.5 } });
+    const aw = p.hours.filter(h => h.hr && !h.asleep), sl = p.hours.filter(h => h.hr && h.asleep);
+    traces.push({ x: aw.map(h => h.hour + .5), y: aw.map(h => h.hr), mode: "markers", name: "awake hours", marker: { size: 5, color: "#8e8e93", opacity: .7 } });
+    traces.push({ x: sl.map(h => h.hour + .5), y: sl.map(h => h.hr), mode: "markers", name: "asleep hours", marker: { size: 5, color: "#64d2ff", opacity: .8 } });
+    traces.push({ x: [p.phi], y: [p.baseline - p.amp], mode: "markers+text", text: [`low point ${p.phi_label}`], textposition: "bottom right",
+                  showlegend: false, marker: { symbol: "triangle-down", size: 14, color: "#f5f5f7" } });
+    const steady = REGION.plateau?.range, late = REGION.late?.range;
+    $("pname").textContent = `${person}'s body clock`;
+    const tile = (label, value) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`;
+    $("psummary").innerHTML = `<div class="tiles">` + tile("Low point", p.phi_label) + tile("Usually up", p.wake_label) +
+      tile("Sleep", p.sleep_hours.toFixed(1) + " h") +
+      (steady ? tile("Best stretch", `${clockLabel(p.phi + steady[0])}–${clockLabel(p.phi + steady[1])}`) : "") + `</div>` +
+      `<p class="summary">Your heart rate bottoms out around <b>${p.phi_label}</b>: that's your body's low point.` +
+      (late ? ` After about <b>${clockLabel(p.phi + late[0])}</b> your body starts winding down for the night.` : "") + `</p>`;
+  }
+  Plotly.react("clock", traces, { template: TPL,
+    margin: { l: 40, r: 8, t: 6, b: 30 }, legend: { orientation: "h", y: -0.2, font: { size: 11 } },
+    xaxis: { range: [0, 24], ...TICKS }, yaxis: { title: { text: "bpm", font: { size: 11 } } },
+  }, { displayModeBar: false, responsive: true });
+}
+
+// ---------- "your day": regions in clock time + sleep + risk + events ----------
+function drawDay() {
+  const person = $("person").value;
+  if (person === "all") {
+    $("dayname").textContent = "Your day";
+    $("daysub").textContent = "Pick yourself (top right) to see your day: when each phase happens, and which hours are good or rough.";
+    Plotly.purge("dayplot"); $("dayplot").innerHTML = ""; $("phasekey").innerHTML = ""; return;
+  }
+  const p = D.people[person], wake = planWake(p), sleep = planSleep(p), shapes = [], traces = [], ann = [];
+  for (const r of TIMED) for (const [a, b] of splitBand(mod24(p.phi + r.range[0]), r.range[1] - r.range[0])) {
+    shapes.push({ type: "rect", xref: "x", yref: "paper", x0: a, x1: b, y0: 0, y1: 0.12, fillcolor: r.color, line: { width: 0 } });
+  }
+  for (const [a, b] of splitBand(mod24(wake - sleep), sleep))
+    shapes.push({ type: "rect", xref: "x", yref: "paper", x0: a, x1: b, y0: 0.12, y1: 1, fillcolor: "#3a3a3c", opacity: 0.6, line: { width: 0 } });
+  ann.push({ x: mod24(wake - sleep / 2), y: 0.9, yref: "paper", text: "usually asleep", showarrow: false, font: { size: 11, color: "#98989f" } });
+
+  const t = [...Array(97).keys()].map(i => i / 4);
+  const who = [person, ...(plan?.compare && plan.compare !== person ? [plan.compare] : [])];
+  who.forEach((w, i) => {
+    const q = D.people[w], ys = t.map(h => riskAt(h, q, planWake(q), planSleep(q)));
+    const color = i ? "#ff9f0a" : "#f5f5f7";
+    traces.push({ x: t, y: ys, mode: "lines", connectgaps: false, name: `${w} (low point ${q.phi_label})`,
+                  line: { width: 2.5, color, dash: i ? "dot" : "solid" },
+                  hovertemplate: `${w}: %{y:.2f}<extra></extra>` });
+    // label each line directly at its last awake point
+    let k = ys.length - 1; while (k > 0 && ys[k] === null) k--;
+    if (ys[k] !== null) ann.push({ x: t[k], y: ys[k], text: `<b>${w}</b>`, showarrow: false, xanchor: "right", yanchor: "bottom", font: { size: 11, color } });
+  });
+  shapes.push({ type: "line", xref: "paper", x0: 0, x1: 1, y0: S.risk_threshold, y1: S.risk_threshold, line: { color: "#ff453a", dash: "dash", width: 1.2 } });
+
+  if (plan) plan.events.forEach((ev, i) => {
+    const r = eventRisk(ev.start, ev.dur, p, wake, sleep);
+    for (const [a, b] of splitBand(ev.start, ev.dur))
+      shapes.push({ type: "rect", xref: "x", yref: "paper", x0: a, x1: b, y0: 0.14, y1: 0.98, fillcolor: LEVEL_COLOR[level(r)], opacity: 0.28, line: { width: 0 } });
+    ann.push({ x: mod24(ev.start + ev.dur / 2), y: 0.97, yref: "paper", text: `<b>${i + 1}</b> ${ev.label}`, showarrow: false,
+               yanchor: "top", font: { size: 10.5, color: "#f5f5f7" }, textangle: ev.dur < 1.6 ? -90 : 0 });
+  });
+
+  $("dayname").textContent = `${person}'s day`;
+  $("phasekey").innerHTML = TIMED.map(r => `<span><span class="dot" style="background:${r.color}"></span>${r.name} ${clockLabel(p.phi + r.range[0])}–${clockLabel(p.phi + r.range[1])}</span>`).join("");
+  const wakeTxt = plan?.wake != null ? `waking at ${clockLabel(plan.wake)}` : `waking at their usual time`;
+  $("daysub").textContent = (who.length > 1
+    ? `Each line: how tired that person would likely be each hour, both ${wakeTxt}. Same plans, different body clocks, different lines.`
+    : `Line: how tired you'd likely be each hour (${wakeTxt}). Lower is better.`) +
+    " Above the red dashed line = rough time. The colored bar shows your day's phases (key below).";
+  Plotly.react("dayplot", traces, { template: TPL,
+    margin: { l: 52, r: 8, t: 6, b: 28 }, showlegend: who.length > 1, legend: { orientation: "h", y: 1.14, font: { size: 11 } },
+    xaxis: { range: [0, 24], ...TICKS },
+    yaxis: { range: [-0.75, 1.9], zeroline: false, tickvals: [0, 0.5, 1, 1.5], ticktext: ["fresh", "", "rough", ""],
+             tickfont: { size: 10 }, title: { text: "tiredness", font: { size: 11 } } },
+    shapes, annotations: ann,
+  }, { displayModeBar: false, responsive: true });
+}
+
+// ---------- plan table ----------------------------------------------------------
+function renderPlan() {
+  if (!plan) { $("plan").innerHTML = `<p class="empty">Your plans will show up here, and on your day chart.</p>`; return; }
+  if (!plan.events.length) { $("plan").innerHTML = `<p class="empty">No times found. Try "gym at 5pm" or "class 10 to 11:30".</p>`; return; }
+  const who = [plan.person, ...(plan.compare ? [plan.compare] : [])];
+  const head = who.map(w => `<th>${w} (low point ${D.people[w].phi_label})</th>`).join("");
+  const rows = plan.events.map((ev, i) => `<tr><td>${i + 1}</td><td><b>${ev.label}</b><br><span class="hint">${clockLabel(ev.start)}–${clockLabel(ev.start + ev.dur)}</span></td>` +
+    who.map(w => {
+      const p = D.people[w], r = eventRisk(ev.start, ev.dur, p, planWake(p), planSleep(p)), lv = level(r), place = placeEvent(ev, w);
+      let tip = lv === "asleep" ? "" : REGION[place.node.region]?.name;
+      if (lv === "high" || lv === "asleep") { const b = bestStart(ev.dur, p, planWake(p), planSleep(p)); if (b) tip += `${tip ? "<br>" : ""}Better: try <b>${clockLabel(b.s)}</b>`; }
+      return `<td><span class="pill ${lv}">${SAY[lv]}</span><br><span class="hint">${tip}</span></td>`;
+    }).join("") + "</tr>").join("");
+  $("plan").innerHTML = `<table><tr><th>#</th><th>Event</th>${head}</tr>${rows}</table>
+    <p class="note">How we judge it: how long you've been up (${plan.wake != null ? `from your ${clockLabel(plan.wake)} wake-up` : "from your usual wake-up"})
+    plus how close you are to your body's low point. Built on sleep research (Van Dongen 2003); not yet checked against how people actually feel.</p>`;
+}
+
+function redraw() { drawMap(); drawClock(); drawDay(); renderPlan(); }
+
+// ---------- controls ---------------------------------------------------------
+function fillDays() {
+  const person = $("person").value;
+  if (person === "all") { $("day").innerHTML = "<option value=''>pick a person</option>"; $("day").disabled = true; return; }
+  const counts = {};
+  for (const h of D.people[person].hours) if (h.node) counts[h.date] = (counts[h.date] || 0) + 1;
+  const days = Object.keys(counts).sort(), best = days.reduce((a, b) => counts[b] > (counts[a] || 0) ? b : a, days[0]);
+  $("day").disabled = false;
+  $("day").innerHTML = days.map(d => `<option value="${d}" ${d === best ? "selected" : ""}>${d}</option>`).join("");
+}
+const option = p => `<option value="${p}">${p} (low point ${D.people[p].phi_label})</option>`;
+$("person").innerHTML = `<option value="all">Everyone (pick yourself)</option>` + PEOPLE.map(option).join("");
+$("compare").innerHTML += PEOPLE.map(option).join("");
+$("person").onchange = () => { fillDays(); if (plan && $("person").value !== "all") { plan.person = $("person").value; if (plan.compare === plan.person) plan.compare = null; } redraw(); };
+$("day").onchange = drawMap;
+$("compare").onchange = () => { if (plan) { plan.compare = ($("compare").value && $("compare").value !== plan.person) ? $("compare").value : null; redraw(); } };
+
+function runPlan(events, parsed = {}) {
+  if ($("person").value === "all") { $("person").value = PEOPLE[0]; fillDays(); }
+  const person = $("person").value;
+  plan = { person, compare: ($("compare").value && $("compare").value !== person) ? $("compare").value : null,
+           events, wake: parsed.wake ?? null, bed: parsed.bed ?? null };
+  redraw();
+}
+$("go").onclick = () => { const p = parseRoutine($("routine").value); runPlan(p.events, p); };
+$("clear").onclick = () => { plan = null; $("routine").value = ""; redraw(); };
+$("example").onclick = () => {                     // earliest vs latest HR low, same routine
+  const byLow = [...PEOPLE].sort((a, b) => D.people[a].phi - D.people[b].phi);
+  $("person").value = byLow[0]; fillDays(); $("compare").value = byLow[byLow.length - 1];
+  $("routine").value = "Wake up at 8, class from 9 to 10:30am, lunch at 12:30, group meeting 2 to 3pm, gym at 5pm, study from 10pm to 12:30am";
+  $("go").onclick();
+};
+$("ics").onchange = async e => { const f = e.target.files[0]; if (f) runPlan(parseICS(await f.text()).slice(0, 12)); };
+
+// Voice: the browser's built-in speech recognition (Chrome, Edge, Safari)
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SR) { $("mic").disabled = true; $("micnote").textContent = "Voice input needs Chrome, Edge or Safari."; }
+else {
+  let rec = null, base = "";
+  $("micnote").textContent = "Voice uses your browser's speech recognition (Chrome sends the audio to Google to transcribe).";
+  $("mic").onclick = () => {
+    if (rec) { rec.stop(); return; }
+    rec = new SR(); rec.lang = "en-US"; rec.interimResults = true; rec.continuous = true;
+    base = $("routine").value.trim() ? $("routine").value.trim() + ", " : "";
+    rec.onresult = e => { let s = ""; for (const r of e.results) s += r[0].transcript; $("routine").value = base + s.trim(); };
+    rec.onend = () => { rec = null; $("mic").textContent = "🎤 Speak"; $("mic").classList.remove("rec"); if ($("routine").value.trim()) $("go").onclick(); };
+    rec.onerror = ev => { $("micnote").textContent = `Microphone error: ${ev.error}. Allow mic access and open the page at http://localhost (python serve.py).`; };
+    rec.start(); $("mic").textContent = "■ Stop"; $("mic").classList.add("rec");
+  };
+}
+
+// Region legend: real averages of the hours in each region
+$("regions").innerHTML = D.regions.map(r => {
+  const s = r.stats || {};
+  const nums = r.key === "asleep" ? "" : `<br><span class="nums">Real averages: heart rate ${Math.round(s.hr ?? 0)} bpm · ` +
+               `${Math.round(s.steps ?? 0)} steps/hr · up for ${(s.hours_awake ?? 0).toFixed(1)} h · ${r.n_hours} hours from ${r.n_people} people</span>`;
+  return `<div class="region"><span class="dot" style="background:${r.color}"></span><b>${r.name}</b><br>${r.desc}${nums}</div>`;
+}).join("");
+
+// ---------- explorer: the raw Mapper graph, KeplerMapper-style --------------------
+// Force layout from the real links only (no body-clock placement), draggable,
+// zoomable, rotatable. Click a dot for a plain-English breakdown of its z-scores.
+const WHY = {                                   // [what, if higher, if lower]
+  hr: ["Heart rate", "higher", "lower"],
+  rmssd: ["HRV (recovery)", "higher", "lower"],
+  steps: ["Movement", "more", "less"],
+  temp: ["Skin temperature", "warmer", "cooler"],
+  sleep_hours: ["Last night's sleep", "longer", "shorter"],
+  night_hrv: ["Overnight recovery", "better", "worse"],
+  hours_awake: ["Time since waking up", "longer", "shorter"],
+};
+const G = { nodes: D.nodes.map(n => ({ n, x: n.x * 0.8, y: -n.y * 0.8, vx: 0, vy: 0 })), zoom: 1, rot: 0, drag: null, sel: null,
+            fit: { cx: 0, cy: 0, R: 1.1 } };
+function fitView() {                                       // frame all dots, with room for labels
+  const xs = G.nodes.map(g => g.x), ys = G.nodes.map(g => g.y);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  G.fit = { cx, cy, R: Math.max(...G.nodes.map(g => Math.hypot(g.x - cx, g.y - cy))) + 0.15 };
+}
+const GI = Object.fromEntries(G.nodes.map((g, i) => [g.n.id, i]));
+const GL = D.links.map(([a, b]) => [GI[a], GI[b]]);
+const radius = g => 0.018 + 0.0045 * Math.sqrt(g.n.n_hours);
+
+function tick(alpha) {
+  const N = G.nodes;
+  for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) {   // push apart
+    const dx = N[j].x - N[i].x, dy = N[j].y - N[i].y, d2 = dx * dx + dy * dy + 1e-4, f = 0.0012 * alpha / d2;
+    N[i].vx -= dx * f; N[i].vy -= dy * f; N[j].vx += dx * f; N[j].vy += dy * f;
+  }
+  for (const [a, b] of GL) {                                                     // links pull together
+    const A = N[a], B = N[b], dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1e-3, f = 0.08 * alpha * (d - 0.13) / d;
+    A.vx += dx * f; A.vy += dy * f; B.vx -= dx * f; B.vy -= dy * f;
+  }
+  for (const g of N) {
+    if (g === G.drag) { g.vx = g.vy = 0; continue; }
+    g.vx = (g.vx - g.x * 0.004 * alpha) * 0.6; g.vy = (g.vy - g.y * 0.004 * alpha) * 0.6;   // gentle pull to centre
+    g.x += g.vx; g.y += g.vy;
+  }
+}
+function renderGraph() {
+  const svg = $("graph"), { cx: fx, cy: fy, R } = G.fit, z = R / G.zoom, rot = `rotate(${G.rot} ${fx} ${fy})`;
+  svg.setAttribute("viewBox", `${fx - z} ${fy - z} ${2 * z} ${2 * z}`);
+  const N = G.nodes;
+  let html = `<g transform="${rot}">`;
+  for (const [a, b] of GL) html += `<line x1="${N[a].x}" y1="${N[a].y}" x2="${N[b].x}" y2="${N[b].y}" stroke="#48484a" stroke-width="${0.004 * z}"/>`;
+  N.forEach((g, i) => html += `<circle data-i="${i}" cx="${g.x}" cy="${g.y}" r="${radius(g)}" fill="${g.n.color}"
+      stroke="${G.sel === i ? "#fff" : "#000"}" stroke-width="${(G.sel === i ? 0.008 : 0.003) * z}" style="cursor:pointer"/>`);
+  for (const r of D.regions.filter(r => r.key !== "asleep")) {                   // label each region at its dots' centre
+    const mine = N.filter(g => g.n.region === r.key);
+    if (!mine.length) continue;
+    const cx = mine.reduce((s, g) => s + g.x, 0) / mine.length, cy = mine.reduce((s, g) => s + g.y, 0) / mine.length;
+    html += `<text x="${cx}" y="${cy - 0.07}" text-anchor="middle" transform="rotate(${-G.rot} ${cx} ${cy - 0.07})" style="font-size:${0.05 * z}px">${r.name}</text>`;
+  }
+  svg.innerHTML = html + "</g>";
+}
+function settle(frames = 160) {
+  let f = 0;
+  const step = () => { tick(1 - f / frames); if (f % 10 === 0 || f === frames - 1) fitView(); renderGraph(); if (++f < frames) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+function svgPoint(evt) {                                     // screen -> graph coordinates (undo rotation)
+  const svg = $("graph"), pt = svg.createSVGPoint();
+  pt.x = evt.clientX; pt.y = evt.clientY;
+  const q = pt.matrixTransform(svg.getScreenCTM().inverse()), a = -G.rot * Math.PI / 180, { cx, cy } = G.fit;
+  const dx = q.x - cx, dy = q.y - cy;
+  return { x: cx + dx * Math.cos(a) - dy * Math.sin(a), y: cy + dx * Math.sin(a) + dy * Math.cos(a) };
+}
+function showNode(i) {
+  G.sel = i; renderGraph();
+  const n = G.nodes[i].n, M = D.mapper;
+  const diffs = Object.entries(n.z).filter(([, v]) => Math.abs(v) >= 0.25).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 4)
+    .map(([f, v]) => `<li>${WHY[f][0]} ${Math.abs(v) >= 1 ? "much" : Math.abs(v) >= 0.5 ? "clearly" : "slightly"} ${WHY[f][v > 0 ? 1 : 2]} <span class="hint">(${v > 0 ? "+" : ""}${v.toFixed(2)} SD)</span></li>`).join("");
+  const who = $("person").value !== "all" ? $("person").value : PEOPLE[0], example = D.people[who];
+  $("nodeinfo").innerHTML = `<h3><span class="dot" style="background:${n.color}"></span>${REGION[n.region]?.name || ""}</h3>
+    <p>About <b>${n.body_clock.toFixed(1)} h after</b> people's low point (for ${who} that's around ${clockLabel(example.phi + n.body_clock)}).
+    <b>${n.n_hours} hours</b> from <b>${n.n_people} ${n.n_people === 1 ? "person" : "people"}</b>.</p>
+    <p>Compared with each person's own normal:</p><ul class="why">${diffs || "<li>close to normal on everything</li>"}</ul>
+    <p class="hint">Averages: heart rate ${Math.round(n.hr)} bpm · HRV ${Math.round(n.rmssd)} ms · ${Math.round(n.steps)} steps/hr ·
+    up for ${n.hours_awake.toFixed(1)} h${n.hr_excess !== undefined ? ` · heart ${sign(n.hr_excess)} bpm vs. what the body clock predicts` : ""}.</p>
+    <p class="hint">Mapper settings: lens = body clock (cos, sin); ${M.n_cubes} slices, ${Math.round(M.overlap * 100)}% overlap;
+    DBSCAN eps ${M.eps}, min ${M.min_samples}; clustered on ${M.features.join(", ")} (z-scored per person); ${M.rows} waking hours.</p>`;
+}
+(function setupExplorer() {
+  const svg = $("graph");
+  svg.addEventListener("pointerdown", e => {
+    const i = e.target.dataset?.i;
+    if (i === undefined) return;
+    G.drag = G.nodes[+i]; showNode(+i); svg.setPointerCapture(e.pointerId);
+  });
+  svg.addEventListener("pointermove", e => {
+    if (!G.drag) return;
+    const p = svgPoint(e); G.drag.x = p.x; G.drag.y = p.y; tick(0.3); renderGraph();
+  });
+  svg.addEventListener("pointerup", () => { G.drag = null; });
+  svg.addEventListener("wheel", e => { e.preventDefault(); G.zoom = Math.min(4, Math.max(0.5, G.zoom * (e.deltaY < 0 ? 1.1 : 0.9))); renderGraph(); }, { passive: false });
+  $("rotate").oninput = e => { G.rot = +e.target.value; renderGraph(); };
+  $("relayout").onclick = () => { G.nodes.forEach(g => { g.x += (Math.random() - .5) * .3; g.y += (Math.random() - .5) * .3; }); settle(); };
+  $("explore").addEventListener("toggle", () => { if ($("explore").open) settle(); });
+})();
+
+// Public / sample builds
+const HAS_HOURS = PEOPLE.some(p => D.people[p].hours.length);
+if (!HAS_HOURS) $("day").parentElement.style.display = "none";
+if (D.sample || D.public) {
+  $("banner").style.display = "block";
+  $("banner").innerHTML = D.sample
+    ? "<b>Sample data:</b> these participants are made up (scripts/make_synthetic.py) so the pipeline can be shown publicly. Same code as the real analysis."
+    : "<b>Shareable version:</b> built from real Sensor Bio data (${PEOPLE.length} participants, aliased P1–P${PEOPLE.length}). Hour-by-hour readings are left out; the map, each person's fitted rhythm and the planner are real.";
+}
+
+fillDays();
+redraw();
+</script>
+</body>
+</html>

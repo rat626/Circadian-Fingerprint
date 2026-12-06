@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "sensorbio-mapper"))
 
 from circadian import add_body_clock, add_hr_excess, fit_all, phi_to_clock  # noqa: E402
 from circadian_card import save_cards  # noqa: E402
+from export_web import build_web_data, write_site  # noqa: E402
 from fatigue import add_fatigue_risk, sleep_only_flag  # noqa: E402
 from mapper import run_mapper  # noqa: E402
 
@@ -29,6 +30,8 @@ def main():
     parser.add_argument("--out", default=str(ROOT / "output"))
     parser.add_argument("--keep-ids", action="store_true",
                         help="Keep real Sensor Bio IDs instead of P1, P2...")
+    parser.add_argument("--sample", action="store_true",
+                        help="Input is made-up data (scripts/make_synthetic.py): label the website so")
     args = parser.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -69,12 +72,22 @@ def main():
 
     # 4. Mapper (reuses the asleep column from the hourly table)
     print("[4] Mapper")
-    run_mapper(hourly, None, out / "mapper")
+    prepared, graph, node_summary = run_mapper(hourly, None, out / "mapper")
 
     # 5. One circadian card per person
     print("[5] circadian cards")
     save_cards(hourly, fits, out / "cards")
+
+    # 6. Website (state map + people + routine planner)
+    page = write_site(build_web_data(hourly, fits, prepared, graph, node_summary,
+                                     sample=args.sample), out / "web")
+    # Shareable copy without anyone's hour-by-hour data (for GitHub Pages)
+    public = write_site(build_web_data(hourly, fits, prepared, graph, node_summary,
+                                       public=True, sample=args.sample), out / "site")
+    print(f"[6] website: {page}  (local, full detail)")
+    print(f"    public copy: {public}  (no hour-by-hour data; see deploy.py)")
     print(f"\nDone. Everything is in {out}/")
+    print("Open the website with:  python serve.py")
 
 
 if __name__ == "__main__":

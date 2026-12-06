@@ -6,3 +6,4 @@ kmapper
 networkx
 matplotlib
 pytest
+plotly

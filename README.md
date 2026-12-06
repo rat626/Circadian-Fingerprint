@@ -21,6 +21,7 @@ raw export ─► hourly table ─► circadian fit ─► body clock + HR exces
 | 4 | `sensorbio-mapper/mapper.py` | Mapper with the body-clock circle as the lens, per-person z-scores, twilight coloring |
 | 5 | `sensorbio-mapper/circadian_card.py` | One figure per person: HR rhythm with the HR low marked, plus one day of fatigue risk |
 | 6 | `sensorbio-mapper/planner.py` | Read a calendar `.ics`, convert each event to that person's body clock, flag bad times, suggest better ones |
+| 7 | `sensorbio-mapper/export_web.py`, `web/index.html` | The website (below) |
 
 ## Fatigue risk: sleep pressure + body clock
 
@@ -63,9 +64,40 @@ python sensorbio-mapper/planner.py examples/sample_calendar.ics \
 python -m pytest          # tests (synthetic data only)
 ```
 
-Everything lands in `output/`: `circadian_fits.csv`, `hourly_with_risk.csv`, `mapper/` (`mapper.html`, `mapper_graph.png`, `node_summary.csv`) and `cards/<person>.png`.
+Everything lands in `output/`: `circadian_fits.csv`, `hourly_with_risk.csv`, `mapper/` (`mapper.html`, `mapper_graph.png`, `node_summary.csv`), `cards/<person>.png`, and the website in `web/` and `site/`.
 
 Each step also runs on its own, e.g. `python sensorbio-mapper/circadian.py combined_hourly_metrics.csv`.
+
+## The website
+
+`run_pipeline.py` also builds a website from the results:
+
+```bash
+python serve.py          # opens http://localhost:8000 (real data stays on your computer)
+```
+
+- **Your body clock**: pick yourself to see your heart-rate rhythm, your low point, when you usually get up, and your steadiest stretch.
+- **Your day**: your day's phases in clock time, plus how tired you'd likely be each hour.
+- **Plan your day**: type or say your routine ("wake up at 8, gym at 5pm, study 10pm to 12:30") or upload a calendar (.ics). Each plan gets *good time / okay / rough time / you're usually asleep*, and a better time if it's rough. Compare with a friend to see the same plans land differently.
+- **Where you sit among everyone**: the real Mapper graph laid around the body-clock ring, with labeled phases and their real averages.
+- **For the curious**: a draggable, zoomable, rotatable view of the raw Mapper graph. Click a dot for a plain-English breakdown of what makes that group of hours different.
+
+Two versions are built:
+
+| Folder | Contains | Use |
+|---|---|---|
+| `output/web/` | everything, including each person's hour-by-hour data | local only: `python serve.py` |
+| `output/site/` | group averages and each person's fitted rhythm; **no hour-by-hour data** | shareable: `python deploy.py` puts it on GitHub Pages |
+
+`deploy.py` publishes only sample data unless you pass `--real-data-ok`, because the repo and the site are public. Check with the participants or organizers first. To publish the made-up demo:
+
+```bash
+python scripts/make_synthetic.py synthetic_hourly.csv
+python run_pipeline.py --hourly synthetic_hourly.csv --sample
+python deploy.py
+```
+
+Voice input uses the browser's own speech recognition (Chrome, Edge or Safari; Chrome sends the audio to Google to transcribe).
 
 ## Reading the outputs
 
