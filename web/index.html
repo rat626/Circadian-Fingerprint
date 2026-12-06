@@ -83,6 +83,8 @@
   .note { font-size:12.5px; color:var(--muted); margin:10px 0 0; line-height:1.45; }
   .empty { color:var(--muted); font-size:14px; padding:10px 0 0; }
   .timeline { margin:14px 0 4px; }
+  .tl-name { display:flex; justify-content:space-between; align-items:baseline; margin-top:10px; font-weight:700; font-size:15px; }
+  .tl-gap { height:10px; border-bottom:1px solid var(--line); margin-bottom:6px; }
   .tl-chips { position:relative; margin-bottom:8px; }
   .chip { position:absolute; height:28px; line-height:28px; border-radius:10px; padding:0 9px; font-size:12.5px; font-weight:700;
           color:#000; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -625,6 +627,16 @@ function drawClock() {
     for (const h of [...aw, ...sl]) { lo = Math.min(lo, h.hr); hi = Math.max(hi, h.hr); }
     traces.push({ x: [p.phi], y: [p.baseline - p.amp], mode: "markers", showlegend: false, hovertemplate: `low point ${p.phi_label}<extra></extra>`,
                   marker: { symbol: "triangle-down", size: 14, color: "#f5f5f7" } });
+    const other = plan?.compare && plan.compare !== person ? D.people[plan.compare] : null;
+    if (other) {                                               // the friend you're comparing with
+      const oy = t.map(h => hrCurve(other, h));
+      lo = Math.min(lo, ...oy); hi = Math.max(hi, ...oy);
+      traces.push({ x: t, y: oy, mode: "lines", name: nameOf(plan.compare), line: { color: "#ff9f0a", width: 2.5, dash: "dot" },
+                    hovertemplate: `${nameOf(plan.compare)}: %{y:.0f} bpm<extra></extra>` });
+      traces.push({ x: [other.phi], y: [other.baseline - other.amp], mode: "markers", showlegend: false,
+                    hovertemplate: `${nameOf(plan.compare)} low point ${other.phi_label}<extra></extra>`,
+                    marker: { symbol: "triangle-down", size: 12, color: "#ff9f0a" } });
+    }
     const steady = REGION.plateau?.range, late = REGION.late?.range;
     const tile = (label, value) => `<div class="tile"><span>${label}</span><b title="${value}">${value}</b></div>`;
     $("pname").textContent = `${possessive(person)} body clock`;
@@ -632,6 +644,7 @@ function drawClock() {
       tile("Sleep", p.sleep_hours.toFixed(1) + " h") +
       (steady ? tile("Best stretch", `${clockLabel(p.phi + steady[0])}–${clockLabel(p.phi + steady[1])}`) : "") + `</div>` +
       `<p class="summary">Your heart rate bottoms out around <b>${p.phi_label}</b> (the white triangle).` +
+      (plan?.compare && plan.compare !== person ? ` The dotted orange line is ${nameOf(plan.compare)}, whose low point is <b>${D.people[plan.compare].phi_label}</b>.` : "") +
       (late ? ` After about <b>${clockLabel(p.phi + late[0])}</b> your body starts winding down for the night.` : "") + `</p>`;
   }
   const pad = Math.max(4, (hi - lo) * 0.12);
@@ -642,14 +655,9 @@ function drawClock() {
 }
 
 // ---------- your day: timeline -------------------------------------------------------
-function drawDay() {
-  const person = $("person").value;
-  if (person === "all") {
-    $("dayname").textContent = "Your day";
-    $("daysub").textContent = "Pick yourself at the top to see when each phase happens and where your plans land.";
-    $("dayplot").innerHTML = ""; $("phasekey").innerHTML = ""; return;
-  }
-  const p = D.people[person], wake = planWake(p), sleep = planSleep(p);
+// One person's timeline: phase bar in their clock time, usual sleep, plans on top
+function timelineHTML(w) {
+  const p = D.people[w], wake = planWake(p), sleep = planSleep(p);
   const pct = h => (h / 24 * 100).toFixed(3) + "%";
   let bar = "", chips = "";
   const lanes = [];
@@ -663,23 +671,37 @@ function drawDay() {
     const tip = `${ev.label}, ${clockLabel(ev.start)}–${clockLabel(ev.start + ev.dur)}: ${SAY[lv]}`;
     splitBand(ev.start, ev.dur).forEach(([x0, x1], part) => {
       const labelled = part === 0;
-      const w = labelled ? Math.max(x1 - x0, (ev.label.length * 8 + 28) / hourPx) : Math.max(x1 - x0, 0.3);
-      const left = Math.min(x0, 24 - w);
-      let lane = lanes.findIndex(used => used.every(([a, b]) => left + w + 0.15 <= a || left >= b + 0.15));
+      const wdt = labelled ? Math.max(x1 - x0, (ev.label.length * 8 + 28) / hourPx) : Math.max(x1 - x0, 0.3);
+      const left = Math.min(x0, 24 - wdt);
+      let lane = lanes.findIndex(used => used.every(([a, b]) => left + wdt + 0.15 <= a || left >= b + 0.15));
       if (lane < 0) { lane = lanes.length; lanes.push([]); }
-      lanes[lane].push([left, left + w]);
-      chips += `<div class="chip ${lv}" style="left:${pct(left)};width:${pct(w)};top:${lane * 34}px" title="${tip}">${labelled ? ev.label : ""}</div>`;
+      lanes[lane].push([left, left + wdt]);
+      chips += `<div class="chip ${lv}" style="left:${pct(left)};width:${pct(wdt)};top:${lane * 34}px" title="${tip}">${labelled ? ev.label : ""}</div>`;
     });
   });
   const ticks = [0, 3, 6, 9, 12, 15, 18, 21, 24].map(h => `<span style="left:${pct(h)}">${TICKS.ticktext[h / 3]}</span>`).join("");
-  $("dayplot").innerHTML = `<div class="timeline">
+  return `<div class="timeline">
       <div class="tl-chips" style="height:${Math.max(1, lanes.length) * 34}px">${chips ||
         '<span class="hint" style="position:absolute;top:6px;left:0">Add your plans to see them here.</span>'}</div>
       <div class="tl-bar">${bar}</div><div class="tl-ticks">${ticks}</div></div>`;
-  $("dayname").textContent = `${possessive(person)} day`;
-  $("daysub").textContent = plan
-    ? `Green = good time, yellow = okay, red = rough time, gray = you're usually asleep${plan.wake != null ? ` (waking at ${clockLabel(plan.wake)})` : ""}.`
-    : "Your day's phases in your own clock time. Add plans to see where they land.";
+}
+
+function drawDay() {
+  const person = $("person").value;
+  if (person === "all") {
+    $("dayname").textContent = "Your day";
+    $("daysub").textContent = "Pick yourself at the top to see when each phase happens and where your plans land.";
+    $("dayplot").innerHTML = ""; $("phasekey").innerHTML = ""; return;
+  }
+  const other = plan?.compare && plan.compare !== person ? plan.compare : null;
+  const who = [person, ...(other ? [other] : [])];
+  const head = w => `<div class="tl-name"><span>${possessive(w)} day</span><span class="hint">low point ${D.people[w].phi_label}</span></div>`;
+  $("dayplot").innerHTML = who.map(w => (other ? head(w) : "") + timelineHTML(w)).join(`<div class="tl-gap"></div>`);
+  $("dayname").textContent = other ? `${nameOf(person)} vs ${nameOf(other)}` : `${possessive(person)} day`;
+  $("daysub").textContent = (other
+    ? "Same plans on both days. Each bar is that person's phases in clock time, so the same plan can land in a different phase."
+    : "Your day's phases in your own clock time.") +
+    (plan ? ` Green = good time, yellow = okay, red = rough time, gray = usually asleep${plan.wake != null ? ` (waking at ${clockLabel(plan.wake)})` : ""}.` : " Add plans to see where they land.");
   $("phasekey").innerHTML = TIMED.map(r => `<span><span class="dot" style="background:${r.color}"></span>${r.name}</span>`).join("");
 }
 
