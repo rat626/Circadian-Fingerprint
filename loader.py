@@ -254,99 +254,85 @@ def load_hourly_activity(participant_dir):
     return hourly
 
 
+MIN_SESSION_HOURS = 1.0   # sessions shorter than this (dozes) don't reset hours awake
+SLEEP_WINDOW_HOURS = 18   # sleep counted toward 'last night' before each wake-up
+
+
 def load_sleep_metrics(participant_dir):
-    """Load one row of sleep summary metrics for each night."""
+    """One row per sleep session of at least 1 h (main sleeps AND naps).
+
+    A sleep file can hold several sessions (e.g. 7-8 am, 12:45-3:30 pm, 9-11 pm).
+    Reading only the first row made fragmented sleepers look like they slept
+    1 h and stayed awake all day. Now:
+      wake_timestamp = end of this session (hours_awake restarts here)
+      sleep_hours    = hours actually asleep in the 18 h up to this wake-up
+                       (18, not 24: yesterday's main sleep would sneak in
+                        whenever today's wake-up is a little earlier)
+      night_hrv      = average HRV during this session
+    """
     sleep_dir = Path(participant_dir) / "sleep"
-    frames = []
+    wanted = (
+        "sleep_onset_time",
+        "wakeup_time",
+        "total_time_in_bed_minutes",
+        "awake_minutes",
+        "sleep_avg_hrv(rmssd_ms)",
+        "sleep_resting_hrv(rmssd_ms)",
+    )
+    sessions = []
 
     for path in sorted(sleep_dir.glob("*.csv")):
         if path.stat().st_size == 0:
             continue
         with path.open("r", encoding="utf-8") as source:
             header = source.readline().rstrip("\n").split(",")
-            row = source.readline().rstrip("\n").split(",")
-        positions = {name: index for index, name in enumerate(header)}
-        data = {}
-        for name in (
-            "start_time",
-            "end_time",
-            "sleep_onset_time",
-            "wakeup_time",
-            "total_time_in_bed_minutes",
-            "awake_minutes",
-            "light_sleep_minutes",
-            "deep_sleep_minutes",
-            "rem_sleep_minutes",
-            "sleep_avg_hrv(rmssd_ms)",
-            "sleep_resting_hrv(rmssd_ms)",
-        ):
-            if name in positions and positions[name] < len(row):
-                data[name] = [row[positions[name]]]
-        frame = pd.DataFrame(data)
-
-        if frame.empty:
-            continue
-
-        for column in ("start_time", "end_time", "sleep_onset_time", "wakeup_time"):
-            if column in frame.columns:
-                frame[column] = frame[column].map(
-                    lambda value: _parse_chicago_timestamp(value, column, path)
+            positions = {name: index for index, name in enumerate(header)}
+            for line in source:
+                values = line.rstrip("\n").split(",")
+                row = {
+                    name: values[positions[name]]
+                    for name in wanted
+                    if name in positions and positions[name] < len(values)
+                }
+                onset = _parse_chicago_timestamp(row.get("sleep_onset_time"), "sleep_onset_time", path)
+                wake = _parse_chicago_timestamp(row.get("wakeup_time"), "wakeup_time", path)
+                if pd.isna(onset) or pd.isna(wake) or wake <= onset:
+                    continue
+                in_bed = pd.to_numeric(row.get("total_time_in_bed_minutes"), errors="coerce")
+                awake = pd.to_numeric(row.get("awake_minutes"), errors="coerce")
+                asleep_hours = (
+                    (in_bed - (0 if pd.isna(awake) else awake)) / 60
+                    if not pd.isna(in_bed)
+                    else (wake - onset).total_seconds() / 3600
                 )
-        frame["sleep_date"] = pd.to_datetime(
-            str(path.stem), format="%Y%m%d", errors="coerce"
-        ).tz_localize(TIMEZONE)
-        frames.append(frame)
+                hrv = pd.to_numeric(
+                    row.get("sleep_avg_hrv(rmssd_ms)", row.get("sleep_resting_hrv(rmssd_ms)")),
+                    errors="coerce",
+                )
+                sessions.append({"onset": onset, "wake_timestamp": wake,
+                                 "asleep_hours": asleep_hours, "night_hrv": hrv})
 
-    if not frames:
-        return pd.DataFrame(
-            columns=["sleep_date", "wake_timestamp", "sleep_hours", "night_hrv"]
-        )
+    columns = ["wake_timestamp", "sleep_hours", "night_hrv"]
+    if not sessions:
+        return pd.DataFrame(columns=columns)
 
-    sleep = pd.concat(frames, ignore_index=True)
-    sleep["wake_timestamp"] = sleep["wakeup_time"]
-
-    if "total_time_in_bed_minutes" in sleep.columns:
-        sleep["sleep_hours"] = (
-            pd.to_numeric(sleep["total_time_in_bed_minutes"], errors="coerce") / 60
-        )
-    else:
-        stage_columns = [
-            column
-            for column in (
-                "light_sleep_minutes",
-                "deep_sleep_minutes",
-                "rem_sleep_minutes",
-            )
-            if column in sleep.columns
-        ]
-        sleep["sleep_hours"] = (
-            sleep[stage_columns].apply(
-                pd.to_numeric, errors="coerce"
-            ).sum(axis=1, min_count=1)
-            / 60
-            if stage_columns
-            else pd.NA
-        )
-
-    hrv_column = (
-        "sleep_avg_hrv(rmssd_ms)"
-        if "sleep_avg_hrv(rmssd_ms)" in sleep.columns
-        else "sleep_resting_hrv(rmssd_ms)"
-        if "sleep_resting_hrv(rmssd_ms)" in sleep.columns
-        else None
-    )
-    sleep["night_hrv"] = (
-        pd.to_numeric(sleep[hrv_column], errors="coerce")
-        if hrv_column
-        else pd.NA
-    )
-
-    return (
-        sleep[["sleep_date", "wake_timestamp", "sleep_hours", "night_hrv"]]
-        .dropna(subset=["wake_timestamp"])
+    table = (
+        pd.DataFrame(sessions)
+        .drop_duplicates(subset=["onset", "wake_timestamp"])   # same session in two daily files
         .sort_values("wake_timestamp")
         .reset_index(drop=True)
     )
+    # Total sleep in the 18 h before each wake-up (naps + main sleep together)
+    table["sleep_hours"] = [
+        table.loc[
+            (table["wake_timestamp"] > wake - pd.Timedelta(hours=SLEEP_WINDOW_HOURS))
+            & (table["wake_timestamp"] <= wake),
+            "asleep_hours",
+        ].sum()
+        for wake in table["wake_timestamp"]
+    ]
+    table = table[table["asleep_hours"] >= MIN_SESSION_HOURS]
+    return table[columns].reset_index(drop=True)
 
 
 def _parse_chicago_timestamp(value, column, path):

@@ -116,7 +116,7 @@ def process_person(participant_dir, person_id=None):
         hourly["hours_awake"] = (
             hourly["timestamp"] - hourly["wake_timestamp"]
         ).dt.total_seconds() / 3600
-        hourly = hourly.drop(columns=["sleep_date", "wake_timestamp"])
+        hourly = hourly.drop(columns=["wake_timestamp"])
     else:
         hourly["sleep_hours"] = pd.NA
         hourly["night_hrv"] = pd.NA
