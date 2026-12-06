@@ -101,6 +101,13 @@
   .explore-grid { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:18px; margin-top:14px; }
   #graph { width:100%; height:500px; background:#0b0b0d; border-radius:16px; cursor:grab; touch-action:none; }
   #graph text { fill:#f5f5f7; pointer-events:none; font-weight:700; }
+  #graph.panning { cursor:grabbing; }
+  #graph .node { cursor:pointer; transition:opacity .3s ease, filter .3s ease; }
+  #graph.has-sel .node { opacity:.5; }
+  #graph .node.sel { opacity:1; filter:brightness(1.2); }
+  #graph .halo { pointer-events:none; transform-box:fill-box; transform-origin:center; animation:halo 2.4s ease-out infinite; }
+  @keyframes halo { 0% { transform:scale(1); opacity:.45; } 100% { transform:scale(2.1); opacity:0; } }
+  @media (prefers-reduced-motion: reduce) { #graph .halo { animation:none; opacity:.25; } }
   #nodeinfo { font-size:14.5px; color:#d1d1d6; line-height:1.5; }
   #nodeinfo h3 { margin:0 0 6px; color:var(--ink); font-size:18px; }
   #nodeinfo ul { padding-left:18px; margin:6px 0; }
@@ -175,15 +182,16 @@
 <div class="wide">
   <details class="card" id="explore">
     <summary><span class="badge" style="width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:#bf5af222;color:#bf5af2" data-icon="graph"></span>
-      <span><b style="color:var(--ink);font-size:16px">For the curious: the data behind the phases</b><br><span class="hint">The real Mapper graph. Drag, zoom, rotate, click a dot.</span></span></summary>
+      <span><b style="color:var(--ink);font-size:16px">For the curious: the data behind the phases</b><br><span class="hint">The real Mapper graph. Pan, zoom and click a dot.</span></span></summary>
     <p class="sub" style="margin-top:14px">Each dot groups waking hours, from any person, that sit at a similar point in their own body clock <i>and</i> look alike in
       heart rate, HRV, steps, wrist temperature, sleep and time awake (each person compared with their own normal). Lines join groups that share hours.
       The phases above are body-clock ranges we picked after reading these groups; their numbers are real averages.</p>
     <div class="explore-grid">
       <div>
         <svg id="graph" viewBox="-1 -1 2 2"></svg>
-        <div class="row"><label class="hint">Rotate <input type="range" id="rotate" min="0" max="360" value="0"></label>
-          <button class="ghost" id="relayout"><span data-icon="refresh"></span>Re-layout</button><span class="hint">Scroll to zoom, drag dots to move them.</span></div>
+        <div class="row"><button class="ghost" id="recenter"><span data-icon="clock"></span>Recenter</button>
+          <button class="ghost" id="relayout"><span data-icon="refresh"></span>Re-layout</button>
+          <span class="hint">Drag the background to pan, scroll to zoom, drag a dot to move it, click a dot to inspect it.</span></div>
       </div>
       <div id="nodeinfo" class="sub">Click a dot to see what makes that group of hours different.</div>
     </div>
@@ -797,7 +805,7 @@ const WHY = {                                   // [what, if higher, if lower]
   hours_awake: ["Time since waking up", "longer", "shorter"],
 };
 const G = { nodes: D.nodes.map(n => ({ n, x: n.x * 0.8, y: -n.y * 0.8, vx: 0, vy: 0 })), zoom: 1, rot: 0, drag: null, sel: null,
-            fit: { cx: 0, cy: 0, R: 1.1 } };
+            fit: { cx: 0, cy: 0, R: 1.1 }, pan: { x: 0, y: 0 }, panning: null };
 function fitView() {                                       // frame all dots, with room for labels
   const xs = G.nodes.map(g => g.x), ys = G.nodes.map(g => g.y);
   const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
@@ -825,22 +833,32 @@ function tick(alpha) {
 }
 function renderGraph() {
   const svg = $("graph"), { cx: fx, cy: fy, R } = G.fit, z = R / G.zoom, rot = `rotate(${G.rot} ${fx} ${fy})`;
-  svg.setAttribute("viewBox", `${fx - z} ${fy - z} ${2 * z} ${2 * z}`);
+  setViewBox();
+  svg.classList.toggle("has-sel", G.sel != null);
   const N = G.nodes;
   let html = `<g transform="${rot}">`;
   for (const [a, b] of GL) html += `<line x1="${N[a].x}" y1="${N[a].y}" x2="${N[b].x}" y2="${N[b].y}" stroke="#48484a" stroke-width="${0.004 * z}"/>`;
-  N.forEach((g, i) => html += `<circle data-i="${i}" cx="${g.x}" cy="${g.y}" r="${radius(g)}" fill="${g.n.color}"
-      stroke="${G.sel === i ? "#fff" : "#000"}" stroke-width="${(G.sel === i ? 0.008 : 0.003) * z}" style="cursor:pointer"/>`);
+  if (G.sel != null) {                                          // soft pulsing halo behind the selected dot
+    const g = N[G.sel];
+    html += `<circle class="halo" cx="${g.x}" cy="${g.y}" r="${radius(g) * 1.15}" fill="${g.n.color}"/>`;
+  }
+  N.forEach((g, i) => html += `<circle class="node${G.sel === i ? " sel" : ""}" data-i="${i}" cx="${g.x}" cy="${g.y}" r="${radius(g)}" fill="${g.n.color}"
+      stroke="${G.sel === i ? "#fff" : "#000"}" stroke-width="${(G.sel === i ? 0.006 : 0.003) * z}"/>`);
   const liveNode = live?.now && !live.now.asleep && !live.now.probably_asleep ? GI[live.now.node] : undefined;   // where the band is now
   if (liveNode !== undefined) { const g = N[liveNode];
     html += `<circle cx="${g.x}" cy="${g.y}" r="${radius(g) + 0.03}" fill="none" stroke="#30d158" stroke-width="${0.008 * z}"><title>You, live</title></circle>`; }
   for (const r of D.regions.filter(r => r.key !== "asleep")) {                   // label each region at its dots' centre
     const mine = N.filter(g => g.n.region === r.key);
     if (!mine.length) continue;
-    const cx = mine.reduce((s, g) => s + g.x, 0) / mine.length, cy = mine.reduce((s, g) => s + g.y, 0) / mine.length;
-    html += `<text x="${cx}" y="${cy - 0.07}" text-anchor="middle" transform="rotate(${-G.rot} ${cx} ${cy - 0.07})" style="font-size:${0.05 * z}px">${r.name}</text>`;
+    const cx = mine.reduce((s, g) => s + g.x, 0) / mine.length;
+    const top = Math.min(...mine.map(g => g.y - radius(g))) - 0.05;   // label sits just above its dots
+    html += `<text x="${cx}" y="${top}" text-anchor="middle" transform="rotate(${-G.rot} ${cx} ${top})" style="font-size:${0.05 * z}px">${r.name}</text>`;
   }
   svg.innerHTML = html + "</g>";
+}
+function setViewBox() {                                       // panning only moves the camera
+  const { cx, cy, R } = G.fit, z = R / G.zoom;
+  $("graph").setAttribute("viewBox", `${cx + G.pan.x - z} ${cy + G.pan.y - z} ${2 * z} ${2 * z}`);
 }
 function settle(frames = 160) {
   let f = 0;
@@ -873,16 +891,28 @@ function showNode(i) {
   const svg = $("graph");
   svg.addEventListener("pointerdown", e => {
     const i = e.target.dataset?.i;
-    if (i === undefined) return;
-    G.drag = G.nodes[+i]; showNode(+i); svg.setPointerCapture(e.pointerId);
+    svg.setPointerCapture(e.pointerId);
+    if (i !== undefined) { G.drag = G.nodes[+i]; showNode(+i); return; }   // a dot: select and drag it
+    G.panning = { sx: e.clientX, sy: e.clientY, px: G.pan.x, py: G.pan.y, moved: false };   // background: pan
+    svg.classList.add("panning");
   });
   svg.addEventListener("pointermove", e => {
-    if (!G.drag) return;
-    const p = svgPoint(e); G.drag.x = p.x; G.drag.y = p.y; tick(0.3); renderGraph();
+    if (G.drag) { const p = svgPoint(e); G.drag.x = p.x; G.drag.y = p.y; tick(0.3); renderGraph(); return; }
+    if (!G.panning) return;
+    const box = svg.getBoundingClientRect(), unit = (2 * G.fit.R / G.zoom) / Math.min(box.width, box.height);
+    const dx = e.clientX - G.panning.sx, dy = e.clientY - G.panning.sy;
+    if (Math.hypot(dx, dy) > 3) G.panning.moved = true;
+    G.pan.x = G.panning.px - dx * unit; G.pan.y = G.panning.py - dy * unit;
+    setViewBox();
   });
-  svg.addEventListener("pointerup", () => { G.drag = null; });
-  svg.addEventListener("wheel", e => { e.preventDefault(); G.zoom = Math.min(4, Math.max(0.5, G.zoom * (e.deltaY < 0 ? 1.1 : 0.9))); renderGraph(); }, { passive: false });
-  $("rotate").oninput = e => { G.rot = +e.target.value; renderGraph(); };
+  svg.addEventListener("pointerup", () => {
+    if (G.panning && !G.panning.moved && G.sel != null) {         // a click on empty space clears the selection
+      G.sel = null; renderGraph(); $("nodeinfo").innerHTML = "Click a dot to see what makes that group of hours different.";
+    }
+    G.drag = null; G.panning = null; svg.classList.remove("panning");
+  });
+  svg.addEventListener("wheel", e => { e.preventDefault(); G.zoom = Math.min(5, Math.max(0.4, G.zoom * (e.deltaY < 0 ? 1.1 : 0.9))); renderGraph(); }, { passive: false });
+  $("recenter").onclick = () => { G.pan = { x: 0, y: 0 }; G.zoom = 1; fitView(); renderGraph(); };
   $("relayout").onclick = () => { G.nodes.forEach(g => { g.x += (Math.random() - .5) * .3; g.y += (Math.random() - .5) * .3; }); settle(); };
   $("explore").addEventListener("toggle", () => { if ($("explore").open) settle(); });
 })();
