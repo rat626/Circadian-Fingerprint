@@ -30,7 +30,7 @@
   .tile span { font-size:12px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.3px; }
   .summary { font-size:15px; line-height:1.5; color:#d1d1d6; margin:8px 0 4px; }
   .summary b { color:var(--ink); }
-  #clock { height:240px; } #dayplot { height:250px; } #map { height:520px; }
+  #clock { height:240px; } #map { height:520px; }
   .planner { padding:0 32px 18px; }
   textarea { width:100%; min-height:80px; padding:14px; border:0; border-radius:16px; background:var(--card2); color:var(--ink); resize:vertical; line-height:1.4; }
   textarea::placeholder { color:#6e6e73; }
@@ -48,6 +48,18 @@
   td { border-top:1px solid var(--line); padding:12px 6px; vertical-align:top; }
   .pill { display:inline-block; padding:4px 11px; border-radius:999px; font-size:13px; font-weight:700; color:#000; }
   .low { background:var(--good); } .moderate { background:var(--okay); } .high { background:var(--rough); color:#fff; } .asleep { background:var(--sleep); color:#fff; }
+  .timeline { margin:14px 0 4px; }
+  .tl-chips { position:relative; margin-bottom:8px; }
+  .chip { position:absolute; height:28px; line-height:28px; border-radius:10px; padding:0 9px; font-size:12.5px; font-weight:700;
+          color:#000; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .chip.high, .chip.asleep { color:#fff; }
+  .tl-bar { position:relative; height:26px; border-radius:13px; overflow:hidden; background:var(--card2); }
+  .seg { position:absolute; top:0; bottom:0; }
+  .sleepseg { position:absolute; top:0; bottom:0; background:repeating-linear-gradient(45deg,rgba(0,0,0,.55) 0 5px,rgba(0,0,0,.35) 5px 10px);
+              color:#f5f5f7; font-size:11.5px; font-weight:700; line-height:26px; padding-left:8px; }
+  .tl-ticks { position:relative; height:20px; font-size:11.5px; color:var(--muted); margin-top:4px; }
+  .tl-ticks span { position:absolute; transform:translateX(-50%); }
+  .tl-ticks span:first-child { transform:none; } .tl-ticks span:last-child { transform:translateX(-100%); }
   .phasekey { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:12.5px; color:var(--muted); margin-top:6px; }
   .note { font-size:12.5px; color:var(--muted); margin:10px 0 0; line-height:1.45; }
   .empty { color:var(--muted); font-size:14px; padding:12px 0; }
@@ -428,53 +440,48 @@ function drawDay() {
   const person = $("person").value;
   if (person === "all") {
     $("dayname").textContent = "Your day";
-    $("daysub").textContent = "Pick yourself (top right) to see your day: when each phase happens, and which hours are good or rough.";
-    Plotly.purge("dayplot"); $("dayplot").innerHTML = ""; $("phasekey").innerHTML = ""; return;
+    $("daysub").textContent = "Pick yourself (top right) to see your day: when each phase happens and where your plans land.";
+    $("dayplot").innerHTML = ""; $("phasekey").innerHTML = ""; return;
   }
-  const p = D.people[person], wake = planWake(p), sleep = planSleep(p), shapes = [], traces = [], ann = [];
-  for (const r of TIMED) for (const [a, b] of splitBand(mod24(p.phi + r.range[0]), r.range[1] - r.range[0])) {
-    shapes.push({ type: "rect", xref: "x", yref: "paper", x0: a, x1: b, y0: 0, y1: 0.12, fillcolor: r.color, line: { width: 0 } });
-  }
-  for (const [a, b] of splitBand(mod24(wake - sleep), sleep))
-    shapes.push({ type: "rect", xref: "x", yref: "paper", x0: a, x1: b, y0: 0.12, y1: 1, fillcolor: "#3a3a3c", opacity: 0.6, line: { width: 0 } });
-  ann.push({ x: mod24(wake - sleep / 2), y: 0.9, yref: "paper", text: "usually asleep", showarrow: false, font: { size: 11, color: "#98989f" } });
-
-  const t = [...Array(97).keys()].map(i => i / 4);
-  const who = [person, ...(plan?.compare && plan.compare !== person ? [plan.compare] : [])];
-  who.forEach((w, i) => {
-    const q = D.people[w], ys = t.map(h => riskAt(h, q, planWake(q), planSleep(q)));
-    const color = i ? "#ff9f0a" : "#f5f5f7";
-    traces.push({ x: t, y: ys, mode: "lines", connectgaps: false, name: `${w} (low point ${q.phi_label})`,
-                  line: { width: 2.5, color, dash: i ? "dot" : "solid" },
-                  hovertemplate: `${w}: %{y:.2f}<extra></extra>` });
-    // label each line directly at its last awake point
-    let k = ys.length - 1; while (k > 0 && ys[k] === null) k--;
-    if (ys[k] !== null) ann.push({ x: t[k], y: ys[k], text: `<b>${w}</b>`, showarrow: false, xanchor: "right", yanchor: "bottom", font: { size: 11, color } });
+  const p = D.people[person], wake = planWake(p), sleep = planSleep(p);
+  const pct = h => (h / 24 * 100).toFixed(3) + "%";
+  let bar = "", chips = "";
+  const lanes = [];                                             // each lane: list of [left, right] already used
+  // the bar: one colored segment per phase, in this person's clock time
+  for (const r of TIMED) for (const [x0, x1] of splitBand(mod24(p.phi + r.range[0]), r.range[1] - r.range[0]))
+    bar += `<div class="seg" style="left:${pct(x0)};width:${pct(x1 - x0)};background:${r.color}"></div>`;
+  // usual sleep, shaded over the bar
+  const sleepStart = mod24(wake - sleep);
+  splitBand(sleepStart, sleep).forEach(([x0, x1], i) =>
+    bar += `<div class="sleepseg" style="left:${pct(x0)};width:${pct(x1 - x0)}">${i === 0 && x1 - x0 > 2 ? "sleep" : ""}</div>`);
+  // plans: one pill each, colored by verdict, stacked into lanes when they overlap
+  const hourPx = Math.max(($("dayplot").clientWidth || 640) / 24, 1);
+  (plan?.events || []).forEach(ev => {
+    const r = eventRisk(ev.start, ev.dur, p, wake, sleep), lv = level(r);
+    const tip = `${ev.label}, ${clockLabel(ev.start)}–${clockLabel(ev.start + ev.dur)}: ${SAY[lv]}`;
+    splitBand(ev.start, ev.dur).forEach(([x0, x1], part) => {
+      const labelled = part === 0;                              // past midnight: just a small tail, no label
+      const w = labelled ? Math.max(x1 - x0, (ev.label.length * 8 + 28) / hourPx) : Math.max(x1 - x0, 0.3);
+      const left = Math.min(x0, 24 - w);
+      let lane = lanes.findIndex(used => used.every(([a, b]) => left + w + 0.15 <= a || left >= b + 0.15));
+      if (lane < 0) { lane = lanes.length; lanes.push([]); }
+      lanes[lane].push([left, left + w]);
+      chips += `<div class="chip ${lv}" style="left:${pct(left)};width:${pct(w)};top:${lane * 34}px" title="${tip}">${labelled ? ev.label : ""}</div>`;
+    });
   });
-  shapes.push({ type: "line", xref: "paper", x0: 0, x1: 1, y0: S.risk_threshold, y1: S.risk_threshold, line: { color: "#ff453a", dash: "dash", width: 1.2 } });
-
-  if (plan) plan.events.forEach((ev, i) => {
-    const r = eventRisk(ev.start, ev.dur, p, wake, sleep);
-    for (const [a, b] of splitBand(ev.start, ev.dur))
-      shapes.push({ type: "rect", xref: "x", yref: "paper", x0: a, x1: b, y0: 0.14, y1: 0.98, fillcolor: LEVEL_COLOR[level(r)], opacity: 0.28, line: { width: 0 } });
-    ann.push({ x: mod24(ev.start + ev.dur / 2), y: 0.97, yref: "paper", text: `<b>${i + 1}</b> ${ev.label}`, showarrow: false,
-               yanchor: "top", font: { size: 10.5, color: "#f5f5f7" }, textangle: ev.dur < 1.6 ? -90 : 0 });
-  });
-
+  const ticks = [0, 3, 6, 9, 12, 15, 18, 21, 24].map(h =>
+    `<span style="left:${pct(h)}">${["12a","3a","6a","9a","12p","3p","6p","9p","12a"][h / 3]}</span>`).join("");
+  $("dayplot").innerHTML = `<div class="timeline">
+      <div class="tl-chips" style="height:${Math.max(1, lanes.length) * 34}px">${chips ||
+        '<span class="hint" style="position:absolute;top:6px;left:0">Add your plans on the right to see them here.</span>'}</div>
+      <div class="tl-bar">${bar}</div>
+      <div class="tl-ticks">${ticks}</div>
+    </div>`;
   $("dayname").textContent = `${person}'s day`;
+  $("daysub").textContent = plan
+    ? `Your plans on top: green = good time, yellow = okay, red = rough time, gray = you're usually asleep${plan.wake != null ? ` (waking at ${clockLabel(plan.wake)})` : ""}.`
+    : "Your day's phases, in your clock time. Add plans to see where they land.";
   $("phasekey").innerHTML = TIMED.map(r => `<span><span class="dot" style="background:${r.color}"></span>${r.name} ${clockLabel(p.phi + r.range[0])}–${clockLabel(p.phi + r.range[1])}</span>`).join("");
-  const wakeTxt = plan?.wake != null ? `waking at ${clockLabel(plan.wake)}` : `waking at their usual time`;
-  $("daysub").textContent = (who.length > 1
-    ? `Each line: how tired that person would likely be each hour, both ${wakeTxt}. Same plans, different body clocks, different lines.`
-    : `Line: how tired you'd likely be each hour (${wakeTxt}). Lower is better.`) +
-    " Above the red dashed line = rough time. The colored bar shows your day's phases (key below).";
-  Plotly.react("dayplot", traces, { template: TPL,
-    margin: { l: 52, r: 8, t: 6, b: 28 }, showlegend: who.length > 1, legend: { orientation: "h", y: 1.14, font: { size: 11 } },
-    xaxis: { range: [0, 24], ...TICKS },
-    yaxis: { range: [-0.75, 1.9], zeroline: false, tickvals: [0, 0.5, 1, 1.5], ticktext: ["fresh", "", "rough", ""],
-             tickfont: { size: 10 }, title: { text: "tiredness", font: { size: 11 } } },
-    shapes, annotations: ann,
-  }, { displayModeBar: false, responsive: true });
 }
 
 // ---------- plan table ----------------------------------------------------------
