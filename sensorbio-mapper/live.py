@@ -15,6 +15,7 @@ API key from the Sensor Bio dashboard (Developers). Never printed or written.
 
   python sensorbio-mapper/live.py --participant you@utexas.edu            # every 2 min
   python sensorbio-mapper/live.py --participant "Tarun" --once
+  python sensorbio-mapper/live.py --participant <user id from the dashboard>
 """
 import argparse
 import json
@@ -251,7 +252,7 @@ if __name__ == "__main__":
 
     with SensorBioClient(api_key()) as client:
         members = client.users()
-        if args.list or not members:
+        if args.list:
             people = parse_users(members)
             print(f"This API key's organization has {len(people)} member(s):")
             for m in sorted(people, key=lambda m: m["name"].casefold()):
@@ -261,8 +262,14 @@ if __name__ == "__main__":
             if not people:
                 print("  (none: is this the hackathon organization's key?)")
             raise SystemExit(0)
-        member = find_member(members, args.participant)
-        print(f"Live wearer found (id ...{member['id'][-4:]}). Writing live.json to: {', '.join(sites)}")
+        q = (args.participant or "").strip()
+        if not members and q and "@" not in q and " " not in q:
+            # The member list can come back empty even when the key can read a user's
+            # data; with a user id (shown in the dashboard) we go straight to it.
+            member = {"id": q, "name": "", "email": ""}
+        else:
+            member = find_member(members, args.participant)
+        print(f"Live wearer: id ...{member['id'][-4:]}. Writing live.json to: {', '.join(sites)}")
         while True:
             try:
                 snap = run_once(client, member["id"], sites)
