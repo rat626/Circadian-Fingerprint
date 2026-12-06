@@ -266,14 +266,24 @@ function eventRisk(start, dur, p, wake, sleep) {
   }
   return worst;
 }
+// Lowest-risk start time, only from now on (rounded up to the next quarter hour).
+// If nothing good is left today, the best time tomorrow, marked as such.
 function bestStart(dur, p, wake, sleep) {
-  let best = null;
+  const t = new Date(), now = Math.ceil((t.getHours() + t.getMinutes() / 60) * 4) / 4;
+  const nowOffset = mod24(now - wake);                          // how far into today's waking day we are
+  const awakeNow = nowOffset <= 24 - sleep;
+  let today = null, tomorrow = null;
   for (let o = 0.5; o < 24; o += 0.25) {
     const s = mod24(wake + o), r = eventRisk(s, dur, p, wake, sleep);
-    if (r !== null && (best === null || r < best.r - 1e-9)) best = { s, r };
+    if (r === null) continue;
+    if (!tomorrow || r < tomorrow.r - 1e-9) tomorrow = { s, r, tomorrow: true };
+    if ((!awakeNow || o >= nowOffset) && (!today || r < today.r - 1e-9)) today = { s, r, tomorrow: false };
   }
-  return best;
+  // keep today's pick unless it's still rough and tomorrow is clearly better
+  if (today && (level(today.r) !== "high" || !tomorrow || tomorrow.r >= today.r - 0.05)) return today;
+  return tomorrow;
 }
+const betterText = b => b.tomorrow ? `Better: tomorrow at <b>${clockLabel(b.s)}</b>` : `Better: try <b>${clockLabel(b.s)}</b>`;
 // The plan's own wake/bed times win over the person's usual ones
 const planWake = p => plan?.wake ?? p.wake_hour;
 const planSleep = p => (plan?.wake != null && plan?.bed != null) ? (mod24(plan.wake - plan.bed) || p.sleep_hours) : p.sleep_hours;
@@ -683,7 +693,7 @@ function renderPlan() {
     who.map(w => {
       const p = D.people[w], r = eventRisk(ev.start, ev.dur, p, planWake(p), planSleep(p)), lv = level(r);
       let tip = lv === "asleep" ? "" : (isActive(ev) ? "Workout" : phaseAt(ev.start + ev.dur / 2, p)?.name || "");
-      if (lv === "high" || lv === "asleep") { const b = bestStart(ev.dur, p, planWake(p), planSleep(p)); if (b) tip += `${tip ? "<br>" : ""}Better: try <b>${clockLabel(b.s)}</b>`; }
+      if (lv === "high" || lv === "asleep") { const b = bestStart(ev.dur, p, planWake(p), planSleep(p)); if (b) tip += `${tip ? "<br>" : ""}${betterText(b)}`; }
       return `<td><span class="pill ${lv}">${SAY[lv]}</span><br><span class="hint">${tip}</span></td>`;
     }).join("") + "</tr>").join("");
   const wakeTxt = plan.wake != null ? `your ${clockLabel(plan.wake)} wake-up` : "your usual wake-up";
