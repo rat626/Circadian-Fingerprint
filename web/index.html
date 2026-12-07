@@ -3,220 +3,268 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Circadian Fingerprint</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23000'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%232c2c2e' stroke-width='5'/%3E%3Cpath d='M16 7a9 9 0 0 1 8.5 12' fill='none' stroke='%2364d2ff' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M24.5 19A9 9 0 0 1 9 22' fill='none' stroke='%23ff9f0a' stroke-width='5' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='11' r='2' fill='%23fff'/%3E%3C/svg%3E">
+<title>circadate · Circadian Fingerprint</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23101112'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23353637' stroke-width='4'/%3E%3Cpath d='M16 7a9 9 0 0 1 8.6 6.4' fill='none' stroke='%235fa8a6' stroke-width='4'/%3E%3Cpath d='M24.6 13.4a9 9 0 0 1-5.3 11' fill='none' stroke='%23d7ae32' stroke-width='4'/%3E%3Cpath d='M19.3 24.4A9 9 0 0 1 7.6 19' fill='none' stroke='%23c9677e' stroke-width='4'/%3E%3Ccircle cx='24.6' cy='13.4' r='2.6' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="plotly.min.js"></script>
 <script>window.Plotly || document.write('<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"><\/script>')</script>
 <script src="data.js"></script>
 <script src="ring.js"></script>
 <style>
-  :root { --bg:#000; --card:#1c1c1e; --card2:#2c2c2e; --ink:#f5f5f7; --muted:#98989f; --line:#38383a;
-          --good:#30d158; --okay:#ffd60a; --rough:#ff453a; --sleep:#636366; --accent:#0a84ff; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); -webkit-font-smoothing:antialiased;
-         font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue",Inter,sans-serif; }
-  .ic { width:18px; height:18px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
-  header { padding:26px 32px 12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; }
-  .brand { display:flex; align-items:center; gap:14px; }
-  .brand .logo { width:44px; height:44px; border-radius:12px; background:var(--card); display:grid; place-items:center; }
-  .brand h1 { margin:0; font-size:28px; font-weight:700; letter-spacing:-.4px; }
-  .brand p { margin:2px 0 0; color:var(--muted); font-size:14px; }
-  .who { display:flex; align-items:center; gap:10px; background:var(--card); border-radius:14px; padding:6px 6px 6px 14px; }
-  .who span { font-size:13px; color:var(--muted); font-weight:600; }
-  select, button, textarea, input { font:inherit; font-size:15px; }
-  select { padding:9px 12px; border:0; border-radius:10px; background:var(--card2); color:var(--ink); min-width:200px; }
-  #livecard { display:none; margin:0 32px 16px; background:var(--card); border-radius:18px; padding:14px 18px; align-items:center; gap:16px; flex-wrap:wrap; }
-  #livecard .big { font-size:18px; font-weight:700; margin:2px 0; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-  #livecard .grow { flex:1; min-width:240px; }
-  .pulse { width:12px; height:12px; border-radius:50%; background:#30d158; flex:none; animation:pulse 1.8s infinite; }
-  .pulse.stale { background:#8e8e93; animation:none; }
-  @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(48,209,88,.55); } 70% { box-shadow:0 0 0 12px rgba(48,209,88,0); } 100% { box-shadow:0 0 0 0 rgba(48,209,88,0); } }
-  #banner { display:none; margin:0 32px 10px; padding:10px 14px; border-radius:14px; background:#2c2416; color:#ffd60a; font-size:13.5px; }
-  .grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:18px; padding:0 32px 18px; }
-  .card { background:var(--card); border-radius:22px; padding:20px 22px; min-width:0; }
-  .card-h { display:flex; align-items:center; gap:10px; margin:0 0 4px; }
-  .card-h .badge { width:30px; height:30px; border-radius:9px; display:grid; place-items:center; }
-  .card-h h2 { font-size:19px; margin:0; font-weight:700; letter-spacing:-.2px; }
-  .sub { color:var(--muted); font-size:14px; margin:4px 0 10px; line-height:1.45; }
-  .tiles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:12px 0 6px; }
-  .tile { background:var(--card2); border-radius:16px; padding:12px 14px; min-width:0; }
-  .tile b { display:block; font-size:22px; font-weight:700; letter-spacing:-.3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .tile span { font-size:11.5px; color:var(--muted); font-weight:700; text-transform:uppercase; letter-spacing:.4px; }
-  .summary { font-size:14.5px; line-height:1.5; color:#d1d1d6; margin:8px 0 4px; }
-  .summary b { color:var(--ink); }
-  #clock { height:220px; margin-top:6px; }
-  .ringwrap { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:16px; align-items:center; }
-  #ring { max-width:460px; width:100%; margin:0 auto; }
-  .phases { display:grid; gap:8px; }
-  .phase { background:var(--card2); border-radius:12px; padding:8px 11px; font-size:13px; line-height:1.35; color:#d1d1d6; cursor:help; }
-  .phase .d { display:block; color:var(--muted); font-size:12.5px; margin-left:16px; }
-  .phase b { color:var(--ink); }
-  .phase .t { display:block; color:var(--ink); font-weight:600; font-size:12.5px; margin-left:16px; }
-  .phase .nums { display:block; color:var(--muted); font-size:12px; margin-top:2px; }
-  .legend-mini { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12.5px; color:var(--muted); margin-top:10px; }
-  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:-1px; }
-  textarea { width:100%; min-height:84px; padding:14px; border:0; border-radius:16px; background:var(--card2); color:var(--ink); resize:vertical; line-height:1.4; }
-  textarea::placeholder { color:#6e6e73; }
-  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:12px; }
-  button { display:inline-flex; align-items:center; gap:7px; padding:10px 16px; border-radius:999px; border:0; background:var(--card2); color:var(--ink); cursor:pointer; font-weight:600; }
-  button:hover { filter:brightness(1.18); }
-  button.primary { background:var(--accent); color:#fff; }
-  button.rec { background:var(--rough); color:#fff; }
-  button.ghost { background:transparent; color:var(--muted); padding:8px 10px; }
-  button:disabled { opacity:.4; cursor:not-allowed; }
-  .filebtn { display:inline-flex; align-items:center; gap:7px; padding:10px 16px; border-radius:999px; background:var(--card2); cursor:pointer; font-weight:600; font-size:15px; }
-  .filebtn input { display:none; }
-  .hint { font-size:13px; color:var(--muted); }
-  .hint select { min-width:170px; font-size:14px; padding:7px 10px; }
-  #status { display:flex; align-items:center; gap:7px; font-size:13px; color:var(--muted); margin-top:10px; min-height:20px; }
-  #status.on { color:#bf9cff; }
-  #status.busy { color:var(--okay); }
-  #status.err { color:var(--rough); }
-  #keypanel { display:none; background:var(--card2); border-radius:16px; padding:12px 14px; margin-top:12px; }
-  #keypanel input { width:100%; padding:10px 12px; border:0; border-radius:10px; background:#3a3a3c; color:var(--ink); }
-  #keypanel a { color:#64d2ff; }
-  table { width:100%; border-collapse:collapse; font-size:15px; margin-top:12px; }
-  th { text-align:left; font-weight:700; color:var(--muted); font-size:11.5px; text-transform:uppercase; letter-spacing:.4px; padding:8px 6px; }
-  td { border-top:1px solid var(--line); padding:11px 6px; vertical-align:top; }
-  .pill { display:inline-block; padding:4px 11px; border-radius:999px; font-size:13px; font-weight:700; color:#000; white-space:nowrap; }
-  .low { background:var(--good); } .moderate { background:var(--okay); } .high { background:var(--rough); color:#fff; } .asleep { background:var(--sleep); color:#fff; }
-  .note { font-size:12.5px; color:var(--muted); margin:10px 0 0; line-height:1.45; }
-  .empty { color:var(--muted); font-size:14px; padding:10px 0 0; }
-  .timeline { margin:14px 0 4px; }
-  .tl-name { display:flex; justify-content:space-between; align-items:baseline; margin-top:10px; font-weight:700; font-size:15px; }
-  .tl-gap { height:10px; border-bottom:1px solid var(--line); margin-bottom:6px; }
-  .tl-chips { position:relative; margin-bottom:8px; }
-  .chip { position:absolute; height:28px; line-height:28px; border-radius:10px; padding:0 9px; font-size:12.5px; font-weight:700;
-          color:#000; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .chip.high, .chip.asleep { color:#fff; }
-  .tl-bar { position:relative; height:26px; border-radius:13px; overflow:hidden; background:var(--card2); }
-  .seg { position:absolute; top:0; bottom:0; }
-  .sleepseg { position:absolute; top:0; bottom:0; background:repeating-linear-gradient(45deg,rgba(0,0,0,.55) 0 5px,rgba(0,0,0,.35) 5px 10px);
-              color:#f5f5f7; font-size:11.5px; font-weight:700; line-height:26px; padding-left:8px; }
-  .tl-ticks { position:relative; height:20px; font-size:11.5px; color:var(--muted); margin-top:4px; }
-  .tl-ticks span { position:absolute; transform:translateX(-50%); }
-  .tl-ticks span:first-child { transform:none; } .tl-ticks span:last-child { transform:translateX(-100%); }
-  .wide { padding:0 32px 18px; }
-  details { font-size:13.5px; color:var(--muted); line-height:1.5; }
-  details summary { cursor:pointer; color:#d1d1d6; display:flex; align-items:center; gap:10px; list-style:none; }
-  details summary::-webkit-details-marker { display:none; }
-  .explore-grid { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:18px; margin-top:14px; }
-  #graph { width:100%; height:500px; background:#0b0b0d; border-radius:16px; cursor:grab; touch-action:none; }
-  #graph text { fill:#f5f5f7; pointer-events:none; font-weight:700; }
+  :root {
+    --bg:#101112; --surface:#161718; --surface-2:#1e1f20; --border:#222324; --border-strong:#3a3b3c; --border-pill:#555;
+    --ink:#eee; --ink-bright:#fff; --muted:#888; --muted-dim:#777; --faint:#444; --accent:#42dc69;
+    --good:#42dc69; --okay:#d7ae32; --rough:#e0605e; --sleep:#4a4b4c;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { background:var(--bg); color:var(--ink); font-family:'Nunito', -apple-system, BlinkMacSystemFont, sans-serif;
+               -webkit-font-smoothing:antialiased; min-height:100vh; line-height:1.5; }
+  button, input, select, textarea { font:inherit; color:inherit; background:none; border:none; outline:none; }
+  button { cursor:pointer; }
+  .ic { width:15px; height:15px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  .app { max-width:960px; margin:0 auto; padding:20px 24px 72px; }
+
+  /* top bar */
+  .topbar { display:flex; align-items:center; justify-content:space-between; gap:16px; padding-bottom:22px; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  .brand { display:flex; align-items:baseline; gap:12px; }
+  .wordmark { font-size:26px; font-weight:600; letter-spacing:-.02em; color:var(--ink-bright); }
+  .tag { font-size:11px; color:var(--muted); }
+  .nav { display:flex; gap:2px; padding:4px; background:var(--surface); border:1px solid var(--border); border-radius:999px; }
+  .nav button { padding:7px 16px; border-radius:999px; font-size:14px; color:var(--muted); font-weight:500; }
+  .nav button.on { background:var(--surface-2); color:var(--ink-bright); }
+  .nav button:hover { color:var(--ink); }
+  .people { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+  .people button { padding:5px 12px; border:1px solid var(--border-strong); border-radius:999px; font-size:12.5px; color:var(--muted); }
+  .people button.on { border-color:var(--accent); color:var(--ink-bright); }
+  .people button.live { border-style:dashed; }
+  .note-line { font-size:12px; color:var(--muted-dim); margin:12px 0 0; }
+
+  .screen { display:none; padding-top:28px; }
+  .screen.on { display:block; }
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:18px; padding:20px 22px; }
+  .label { font-size:12.5px; color:var(--muted); }
+  h2 { font-size:22px; font-weight:600; color:var(--ink-bright); letter-spacing:-.01em; }
+  .sub { font-size:13px; color:var(--muted); margin-top:2px; }
+  .badge { font-size:11.5px; color:var(--muted); border:1px solid var(--border-strong); border-radius:999px; padding:3px 10px; white-space:nowrap; }
+  .pill-btn { display:inline-flex; align-items:center; gap:7px; padding:8px 14px; border:1px solid var(--border-strong); border-radius:999px; font-size:13px; color:var(--ink); }
+  .pill-btn:hover { border-color:var(--border-pill); }
+  .pill-btn.primary { border-color:var(--accent); color:var(--accent); }
+  .pill-btn.rec { border-color:var(--rough); color:var(--rough); }
+
+  /* today */
+  .ring-box { width:min(340px, 86vw); margin:0 auto; }
+  .ring-svg { width:100%; display:block; }
+  .ring-time { font-size:44px; font-weight:400; fill:var(--ink-bright); letter-spacing:-.01em; }
+  .ring-phase { font-size:14px; font-weight:500; }
+  .ring-small { font-size:11.5px; fill:var(--muted); }
+  .ring-tick { font-size:9.5px; fill:var(--faint); }
+  .legend { display:flex; flex-wrap:wrap; justify-content:center; gap:6px 16px; font-size:12px; color:var(--muted); margin:10px auto 0; max-width:560px; }
+  .legend b { color:var(--ink); font-weight:500; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; vertical-align:1px; }
+  .advice { max-width:470px; margin:30px auto 0; text-align:center; font-size:18px; line-height:1.55; color:var(--ink); }
+  .metrics { display:grid; grid-template-columns:repeat(3, 1fr); gap:16px; max-width:560px; margin:30px auto 0; }
+  .metric { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:14px 10px 13px; text-align:center; }
+  .metric .k { font-size:11.5px; color:var(--muted); letter-spacing:.06em; text-transform:uppercase; }
+  .metric .v { display:block; font-size:25px; color:var(--ink-bright); margin:4px 0 2px; }
+  .metric .u { font-size:11px; color:var(--muted-dim); }
+  .disclosure { max-width:560px; margin:22px auto 0; }
+  .disclosure summary { list-style:none; display:inline-flex; align-items:center; gap:8px; padding:6px 14px; border:1px solid var(--border-strong);
+                        border-radius:999px; font-size:12.5px; color:var(--muted); cursor:pointer; }
+  .disclosure summary::-webkit-details-marker { display:none; }
+  .disclosure .body { margin-top:12px; font-size:13.5px; color:var(--muted); line-height:1.6; }
+  .disclosure .body b { color:var(--ink); font-weight:600; }
+  .disclosure ol { padding-left:18px; display:grid; gap:6px; }
+  #livecard { display:none; max-width:560px; margin:0 auto 18px; align-items:center; gap:12px; font-size:13px; color:var(--muted);
+              border:1px solid var(--border); border-radius:999px; padding:7px 14px; }
+  .pulse { width:8px; height:8px; border-radius:50%; background:var(--accent); flex:none; animation:pulse 1.8s infinite; }
+  .pulse.stale { background:var(--muted); animation:none; }
+  @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(66,220,105,.5); } 70% { box-shadow:0 0 0 9px rgba(66,220,105,0); } 100% { box-shadow:0 0 0 0 rgba(66,220,105,0); } }
+
+  /* plan */
+  .col { max-width:600px; margin:0 auto; display:grid; gap:16px; }
+  .head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+  .composer { display:flex; align-items:center; gap:8px; background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:8px 8px 8px 16px; }
+  .composer textarea { flex:1; resize:none; height:24px; min-height:24px; font-size:14px; line-height:24px; overflow:hidden; }
+  .composer textarea::placeholder { color:var(--muted-dim); }
+  .icon-btn { width:36px; height:36px; display:grid; place-items:center; border-radius:999px; color:var(--muted); }
+  .icon-btn:hover { color:var(--ink); background:var(--surface-2); }
+  .icon-btn.rec { color:var(--rough); }
+  .icon-btn input { display:none; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .row select { border:1px solid var(--border-strong); border-radius:999px; padding:7px 12px; font-size:13px; background:var(--bg); }
+  #status { font-size:12.5px; color:var(--muted-dim); min-height:18px; display:flex; align-items:center; gap:6px; }
+  #status.busy { color:var(--okay); } #status.err { color:var(--rough); } #status.on { color:var(--accent); }
+  #keypanel { display:none; }
+  #keypanel input { width:100%; border:1px solid var(--border-strong); border-radius:10px; padding:9px 12px; font-size:13px; margin:8px 0; }
+  #keypanel a { color:var(--accent); }
+  .cal-row { display:grid; grid-template-columns:96px 1fr; border-top:1px solid var(--border); min-height:52px; }
+  .cal-row:first-child { border-top:0; }
+  .cal-row.now { background:rgba(66,220,105,.045); border-radius:10px; }
+  .cal-time { padding:10px 0 8px 2px; font-size:13px; color:var(--muted); border-right:1px solid var(--border); }
+  .cal-time .ph { display:inline-block; white-space:nowrap; margin-top:3px; font-size:10.5px; color:var(--muted-dim); background:var(--surface-2); border-radius:8px; padding:1px 7px; line-height:1.4; }
+  .cal-slot { padding:7px 0 7px 14px; display:grid; gap:7px; align-content:center; }
+  .cal-slot .open { font-size:12.5px; color:var(--faint); }
+  .ev { background:var(--surface-2); border:1px solid var(--border-strong); border-left:3px solid var(--good); border-radius:12px; padding:9px 14px;
+        display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+  .ev .t { font-size:14px; color:var(--ink-bright); }
+  .ev .s { font-size:12px; color:var(--muted); }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { font-size:11.5px; border:1px solid currentColor; border-radius:999px; padding:2px 9px; white-space:nowrap; }
+  .group-h { font-size:12px; color:var(--muted); margin:14px 0 6px; }
+  .note { font-size:12px; color:var(--muted-dim); line-height:1.55; }
+
+  /* map */
+  .tools { display:flex; gap:8px; flex-wrap:wrap; }
+  .explain { display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; }
+  .explain .card { padding:14px 16px; }
+  .explain b { display:block; font-size:13px; color:var(--ink-bright); font-weight:600; margin-bottom:3px; }
+  .explain p { font-size:12.5px; color:var(--muted); line-height:1.5; }
+  .canvas { position:relative; padding:0; overflow:hidden; }
+  #graph { width:100%; height:480px; display:block; cursor:grab; touch-action:none; }
   #graph.panning { cursor:grabbing; }
+  #graph text { fill:var(--ink); font-weight:600; pointer-events:none; }
   #graph .node { cursor:pointer; transition:opacity .3s ease, filter .3s ease; }
-  #graph.has-sel .node { opacity:.5; }
+  #graph.has-sel .node { opacity:.35; }
   #graph .node.sel { opacity:1; filter:brightness(1.2); }
   #graph .halo { pointer-events:none; transform-box:fill-box; transform-origin:center; animation:halo 2.4s ease-out infinite; }
   @keyframes halo { 0% { transform:scale(1); opacity:.45; } 100% { transform:scale(2.1); opacity:0; } }
   @media (prefers-reduced-motion: reduce) { #graph .halo { animation:none; opacity:.25; } }
-  #nodeinfo { font-size:14.5px; color:#d1d1d6; line-height:1.5; }
-  #nodeinfo h3 { margin:0 0 6px; color:var(--ink); font-size:18px; }
-  #nodeinfo ul { padding-left:18px; margin:6px 0; }
-  input[type=range] { accent-color:var(--accent); vertical-align:middle; }
-  @media (max-width:1100px) { .grid, .ringwrap, .explore-grid { grid-template-columns:1fr; } }
+  .map-legend { position:absolute; left:14px; bottom:14px; display:flex; flex-wrap:wrap; gap:4px 12px; font-size:11.5px; color:var(--muted);
+                background:rgba(16,17,18,.85); border:1px solid var(--border); border-radius:12px; padding:6px 12px; }
+  #nodeinfo { display:flex; justify-content:space-between; gap:14px; align-items:flex-start; }
+  #nodeinfo h3 { font-size:15px; font-weight:600; color:var(--ink-bright); }
+  #nodeinfo p, #nodeinfo li { font-size:13px; color:var(--muted); line-height:1.55; }
+  #nodeinfo ul { padding-left:18px; margin:4px 0; }
+  #nodeinfo li b { color:var(--ink); font-weight:600; }
+
+  /* details */
+  .kv { display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-top:1px solid var(--border); font-size:13.5px; }
+  .kv:first-of-type { border-top:0; }
+  .kv span:first-child { color:var(--muted); }
+  .kv span:last-child { color:var(--ink); text-align:right; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  #clock { height:260px; }
+
+  @media (max-width:760px) {
+    .app { padding:14px 16px 96px; }
+    .topbar { gap:12px; }
+    .nav { position:fixed; left:50%; transform:translateX(-50%); bottom:14px; z-index:10; box-shadow:0 8px 30px rgba(0,0,0,.5); }
+    .people { justify-content:flex-start; }
+    .explain, .two { grid-template-columns:1fr; }
+    .metrics { gap:8px; } .metric .v { font-size:21px; }
+    #graph { height:400px; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <div class="brand">
-    <div class="logo"><svg viewBox="0 0 32 32" width="30" height="30"><circle cx="16" cy="16" r="10" fill="none" stroke="#2c2c2e" stroke-width="5"/><path d="M16 6a10 10 0 0 1 9.4 13.4" fill="none" stroke="#64d2ff" stroke-width="5" stroke-linecap="round"/><path d="M25.4 19.4A10 10 0 0 1 8 22.5" fill="none" stroke="#ff9f0a" stroke-width="5" stroke-linecap="round"/><circle cx="16" cy="11" r="2.2" fill="#fff"/></svg></div>
-    <div>
-      <h1>Circadian Fingerprint</h1>
-      <p>Your body runs on its own clock. See when you're at your best, and where your plans land.</p>
-    </div>
-  </div>
-  <label class="who"><span>Who are you?</span><select id="person"></select></label>
-</header>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><span class="wordmark">circadate</span><span class="tag">Estimate · Not a medical device</span></div>
+    <nav class="nav" id="nav">
+      <button data-s="today" class="on">Today</button><button data-s="plan">Plan</button><button data-s="map">Map</button><button data-s="details">Details</button>
+    </nav>
+    <div class="people" id="people"></div>
+  </header>
+  <p class="note-line" id="banner"></p>
 
-<div id="banner"></div>
-<div id="livecard"></div>
-
-<div class="grid">
-  <section class="card">
-    <div class="card-h"><span class="badge" style="background:#64d2ff22;color:#64d2ff" data-icon="clock"></span><h2>Your day, around the clock</h2></div>
-    <p class="sub" id="ringsub"></p>
-    <div class="ringwrap">
-      <div id="ring"></div>
-      <div class="phases" id="phases"></div>
+  <!-- TODAY -->
+  <section class="screen on" id="s-today">
+    <div id="livecard"></div>
+    <div class="ring-box" id="ring"></div>
+    <div class="legend" id="legend"></div>
+    <p class="advice" id="advice"></p>
+    <div class="metrics">
+      <div class="metric"><span class="k">Heart rate</span><span class="v" id="mHr">–</span><span class="u" id="mHrU">bpm</span></div>
+      <div class="metric"><span class="k">HRV (RMSSD)</span><span class="v" id="mHrv">–</span><span class="u" id="mHrvU">ms</span></div>
+      <div class="metric"><span class="k">Tiredness</span><span class="v" id="mTired">–</span><span class="u">two-process est.</span></div>
     </div>
+    <details class="disclosure">
+      <summary><span data-icon="info"></span>How this estimate works</summary>
+      <div class="body"><ol>
+        <li><b>Body clock.</b> We fit each person's heart rate with HR = baseline − amplitude·cos(2π(t − φ)/24) + d·steps.
+          φ is the time your heart rate bottoms out. The same model form as Lee et al. (2023), fitted with least squares.</li>
+        <li><b>Phases.</b> The coloured bands are ranges of hours after your low (0–7 h, 7–13 h, 13–18 h, 18–24 h), chosen by reading the Mapper groups on the Map tab.</li>
+        <li><b>Tiredness.</b> Two-process model (Borbély 1982): hours awake, plus missed sleep, divided by 15.84 h (Van Dongen 2003),
+          plus a push near your heart-rate low. Not yet checked against how people actually feel.</li>
+        <li><b>The numbers above.</b> Heart rate is your fitted curve at this hour. HRV is the real average for this phase across everyone in the study.</li>
+      </ol></div>
+    </details>
   </section>
 
-  <section class="card">
-    <div class="card-h"><span class="badge" style="background:#ff375f22;color:#ff375f" data-icon="heart"></span><h2 id="pname"></h2></div>
-    <div id="psummary"></div>
-    <div id="clock"></div>
-  </section>
-
-  <section class="card">
-    <div class="card-h"><span class="badge" style="background:#0a84ff22;color:#0a84ff" data-icon="list"></span><h2>Plan your day</h2></div>
-    <p class="sub">Say it, type it, or upload your calendar. For example: "I wake up around 10, class 11 to 12:30, gym at 5, study 10pm to 1am".</p>
-    <textarea id="routine" placeholder="I wake up around 10, class 11 to 12:30, gym at 5, study 10pm to 1am"></textarea>
-    <div class="row">
-      <button class="primary" id="go"><span data-icon="check"></span>Check my day</button>
-      <button id="mic"><span data-icon="mic"></span><span>Speak</span></button>
-      <label class="filebtn"><span data-icon="calendar"></span>Calendar<input type="file" id="ics" accept=".ics,text/calendar"></label>
-      <button class="ghost" id="example"><span data-icon="play"></span>Example</button>
-      <button class="ghost" id="clear"><span data-icon="x"></span>Clear</button>
-    </div>
-    <div class="row">
-      <label class="hint" style="display:flex;align-items:center;gap:8px"><span data-icon="users"></span>Compare with <select id="compare"><option value="">nobody</option></select></label>
-      <button class="ghost" id="keybtn"><span data-icon="sparkles"></span>Gemini</button>
-    </div>
-    <div id="keypanel">
-      <div class="hint" style="margin-bottom:8px">Paste a free Gemini API key to understand voice, text and calendars with the Gemini Live API.
-        Get one at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. It's saved only in this browser.</div>
-      <div class="row" style="margin-top:0"><input type="password" id="gkey" placeholder="Gemini API key" autocomplete="off" style="flex:1;min-width:200px">
-        <button class="primary" id="savekey">Save</button><button id="forgetkey">Remove</button></div>
-    </div>
-    <div id="status"></div>
-    <div id="plan"></div>
-  </section>
-
-  <section class="card">
-    <div class="card-h"><span class="badge" style="background:#ff9f0a22;color:#ff9f0a" data-icon="timeline"></span><h2 id="dayname">Your day</h2></div>
-    <p class="sub" id="daysub"></p>
-    <div id="dayplot"></div>
-    <div class="legend-mini" id="phasekey"></div>
-  </section>
-</div>
-
-<div class="wide">
-  <details class="card" id="explore">
-    <summary><span class="badge" style="width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:#bf5af222;color:#bf5af2" data-icon="graph"></span>
-      <span><b style="color:var(--ink);font-size:16px">For the curious: the data behind the phases</b><br><span class="hint">The real Mapper graph. Pan, zoom and click a dot.</span></span></summary>
-    <p class="sub" style="margin-top:14px">Each dot groups waking hours, from any person, that sit at a similar point in their own body clock <i>and</i> look alike in
-      heart rate, HRV, steps, wrist temperature, sleep and time awake (each person compared with their own normal). Lines join groups that share hours.
-      The phases above are body-clock ranges we picked after reading these groups; their numbers are real averages.</p>
-    <div class="explore-grid">
-      <div>
-        <svg id="graph" viewBox="-1 -1 2 2"></svg>
-        <div class="row"><button class="ghost" id="recenter"><span data-icon="clock"></span>Recenter</button>
-          <button class="ghost" id="relayout"><span data-icon="refresh"></span>Re-layout</button>
-          <span class="hint">Drag the background to pan, scroll to zoom, drag a dot to move it, click a dot to inspect it.</span></div>
+  <!-- PLAN -->
+  <section class="screen" id="s-plan">
+    <div class="col">
+      <div class="head"><div><h2>Plan from now</h2><p class="sub" id="planSub"></p></div><span class="badge">Schedule estimate</span></div>
+      <div class="composer">
+        <textarea id="routine" rows="1" placeholder="Wake at 8, class 9 to 10:30, gym at 5, study 10pm to 12:30"></textarea>
+        <button class="icon-btn" id="mic" title="Speak" aria-label="Speak"><span data-icon="mic"></span></button>
+        <label class="icon-btn" title="Add a calendar file (.ics)" aria-label="Add calendar file"><span data-icon="calendar"></span><input type="file" id="ics" accept=".ics,text/calendar"></label>
+        <button class="pill-btn primary" id="go">Check</button>
       </div>
-      <div id="nodeinfo" class="sub">Click a dot to see what makes that group of hours different.</div>
+      <div class="row">
+        <button class="pill-btn" id="example"><span data-icon="play"></span>Example</button>
+        <button class="pill-btn" id="clear">Clear</button>
+        <select id="compare" aria-label="Compare with"><option value="">Compare with nobody</option></select>
+        <button class="pill-btn" id="keybtn"><span data-icon="sparkles"></span>Gemini</button>
+      </div>
+      <div id="keypanel" class="card">
+        <p class="note">Paste a free Gemini API key to understand voice, text and calendars with the Gemini Live API.
+          Get one at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. It's saved only in this browser.</p>
+        <input type="password" id="gkey" placeholder="Gemini API key" autocomplete="off">
+        <div class="row"><button class="pill-btn primary" id="savekey">Save</button><button class="pill-btn" id="forgetkey">Remove</button></div>
+      </div>
+      <div id="status"></div>
+      <div class="card">
+        <div class="head" style="margin-bottom:10px"><div><b style="font-weight:600;color:var(--ink-bright)">Your day</b><p class="sub" id="calSub"></p></div><span class="badge" id="evCount">0 plans</span></div>
+        <div id="cal"></div>
+      </div>
+      <p class="note">How plans are judged: hours since you woke (plus any missed sleep) and how close you are to your heart-rate low, using the two-process model.
+        Green = good time, yellow = okay, red = rough time. Suggestions only look from now onward.</p>
     </div>
-  </details>
+  </section>
+
+  <!-- MAP -->
+  <section class="screen" id="s-map">
+    <div class="col" style="max-width:none">
+      <div class="head"><div><h2>The map</h2><p class="sub">Mapper (topological data analysis) on everyone's waking hours, organised by the body clock.</p></div>
+        <div class="tools"><button class="pill-btn primary" id="locate">Locate me</button><button class="pill-btn" id="zin">+</button><button class="pill-btn" id="zout">−</button><button class="pill-btn" id="recenter">Reset</button></div></div>
+      <div class="explain">
+        <div class="card"><b>1. Dot = a group of similar hours</b><p>Waking hours from any person that look alike in heart rate, HRV, steps, skin temperature, sleep and time awake, each compared with that person's own normal.</p></div>
+        <div class="card"><b>2. Colour = body-clock phase</b><p>Hours are grouped by how long after their own heart-rate low they happened, so 9 AM for an early bird and noon for a night owl can sit together.</p></div>
+        <div class="card"><b>3. White ring = you, now</b><p>The groups that match this point of your body clock. Lines join groups that share hours; branches are where days split apart.</p></div>
+      </div>
+      <div class="card canvas"><svg id="graph" viewBox="-1 -1 2 2"></svg><div class="map-legend" id="mapLegend"></div></div>
+      <div class="card" id="nodeinfo"></div>
+    </div>
+  </section>
+
+  <!-- DETAILS -->
+  <section class="screen" id="s-details">
+    <div class="col" style="max-width:none">
+      <div class="card">
+        <div class="head"><div><span class="label">Fitted heart-rate curve (24 h)</span><p style="font-size:13.5px;margin-top:2px">HR = baseline − amplitude · cos(2π(t − φ)/24) + d · steps</p></div><span class="badge" id="phiBadge"></span></div>
+        <div id="clock"></div>
+        <p class="note" id="clockNote"></p>
+      </div>
+      <div class="two">
+        <div class="card"><span class="label">Data and fit</span><div id="quality" style="margin-top:6px"></div></div>
+        <div class="card"><span class="label">Limits and rules</span><div id="limits" style="margin-top:6px"></div></div>
+      </div>
+    </div>
+  </section>
 </div>
 
 <script>
 // ---------- icons (inline SVG, no emoji) ------------------------------------------
 const ICONS = {
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>',
-  heart: '<path d="M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6a5 5 0 1 1 7.5 6.6z"/>',
-  list: '<path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M11 6h9M11 12h9M11 18h9"/>',
-  timeline: '<path d="M3 12h18M7 8v8M12 5v14M17 9v6"/>',
-  graph: '<circle cx="6" cy="6" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="9" cy="18" r="2"/><path d="M7.5 7.5 9 16M8 6.4l8 1.3M10.6 16.7 16.8 9.6"/>',
-  check: '<path d="M5 12l5 5L20 7"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.5"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
   calendar: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M16 3v4M8 3v4M4 11h16"/>',
   play: '<path d="M7 4l12 8-12 8z"/>',
-  x: '<path d="M6 6l12 12M18 6L6 18"/>',
-  users: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5 5"/>',
-  sparkles: '<path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
-  refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+  sparkles: '<path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/>',
   alert: '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17v.5"/>',
 };
 const icon = name => `<svg class="ic" viewBox="0 0 24 24">${ICONS[name] || ""}</svg>`;
@@ -225,20 +273,23 @@ document.querySelectorAll("[data-icon]").forEach(el => el.innerHTML = icon(el.da
 // ---------- data + helpers ---------------------------------------------------------
 const D = window.DATA, S = D.settings, $ = id => document.getElementById(id);
 const PEOPLE = Object.keys(D.people).sort((a, b) => +a.slice(1) - +b.slice(1) || a.localeCompare(b));
-const PHASE_COLOR = { ramp: "#5e5ce6", plateau: "#64d2ff", winddown: "#ff9f0a", late: "#bf5af2", workout: "#ff375f", asleep: "#636366" };
-D.regions.forEach(r => r.color = PHASE_COLOR[r.key] || r.color);
+const PHASE_COLOR = { ramp: "#5fa8a6", plateau: "#d7ae32", winddown: "#c9677e", late: "#8778bd", workout: "#42dc69", asleep: "#4a4b4c" };
+const PHASE_NAME = { ramp: "Waking up", plateau: "Steady", winddown: "Winding down", late: "Late night", workout: "Workout", asleep: "Asleep" };
+const ADVICE = {
+  ramp: "Your body is still warming up: heart rate runs a little higher than the clock alone predicts.",
+  plateau: "Your steadiest stretch: heart rate at or below what your body clock expects, and the least tired.",
+  winddown: "You've been up a while and tiredness is building.",
+  late: "Your most tiring hours: long time awake, heading toward your heart-rate low.",
+};
+D.regions.forEach(r => { r.color = PHASE_COLOR[r.key] || r.color; r.label = PHASE_NAME[r.key] || r.name; });
 D.nodes.forEach(n => n.color = PHASE_COLOR[n.region] || n.color);
 const REGION = Object.fromEntries(D.regions.map(r => [r.key, r]));
 const TIMED = D.regions.filter(r => r.range);
-const LEVEL_COLOR = { low: "#30d158", moderate: "#ffd60a", high: "#ff453a", asleep: "#636366" };
-const SAY = { low: "good time", moderate: "okay", high: "rough time", asleep: "you're usually asleep" };
-const PALETTE = ["#ff375f","#30d158","#0a84ff","#ff9f0a","#bf5af2","#64d2ff","#ffd60a","#ac8e68"];
-const TICKS = { tickvals: [0,3,6,9,12,15,18,21,24], ticktext: ["12a","3a","6a","9a","12p","3p","6p","9p","12a"] };
-const GRID = { gridcolor: "#2c2c2e", zerolinecolor: "#3a3a3c", linecolor: "#3a3a3c", tickfont: { color: "#98989f" } };
-const TPL = { layout: { paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
-  font: { color: "#d1d1d6", family: "-apple-system, BlinkMacSystemFont, Helvetica Neue, sans-serif" },
-  xaxis: GRID, yaxis: GRID, hoverlabel: { bgcolor: "#2c2c2e", bordercolor: "#2c2c2e", font: { color: "#f5f5f7" } } } };
-let plan = null;      // { person, compare, events:[{label,start,dur,kind}], wake, bed, source }
+const LEVEL_COLOR = { low: "#42dc69", moderate: "#d7ae32", high: "#e0605e", asleep: "#666" };
+const SAY = { low: "Good time", moderate: "Okay time", high: "Rough time", asleep: "Usually asleep" };
+const TIRED = { low: "Low", moderate: "Moderate", high: "High", asleep: "Asleep" };
+let plan = null;                         // { person, compare, events:[{label,start,dur,kind}], wake, bed, source }
+let cur = PEOPLE[0];                     // whose view we're showing
 
 const mod24 = h => ((h % 24) + 24) % 24;
 const circDiff = (a, b) => Math.abs(mod24(a - b + 12) - 12);
@@ -246,10 +297,10 @@ function clockLabel(h) {
   const m = Math.round(mod24(h) * 60) % 1440, hh = Math.floor(m / 60), mm = m % 60;
   return `${(hh % 12) || 12}${mm ? ":" + String(mm).padStart(2, "0") : ""} ${hh < 12 ? "AM" : "PM"}`;
 }
+const hhmmLabel = h => { const m = Math.round(mod24(h) * 60) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
+const nowHour = () => { const t = new Date(); return t.getHours() + t.getMinutes() / 60; };
 const hrCurve = (p, t) => p.baseline - p.amp * Math.cos(2 * Math.PI * (t - p.phi) / 24);
-const splitBand = (s, d) => s + d <= 24 ? [[s, s + d]] : [[s, 24], [0, s + d - 24]];
 const sign = x => (x >= 0 ? "+" : "") + x.toFixed(1);
-const median = xs => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
 
 // Two-process fatigue risk (same formula as sensorbio-mapper/fatigue.py)
 function riskAt(h, p, wake = p.wake_hour, sleep = p.sleep_hours) {
@@ -268,12 +319,9 @@ function eventRisk(start, dur, p, wake, sleep) {
   }
   return worst;
 }
-// Lowest-risk start time, only from now on (rounded up to the next quarter hour).
-// If nothing good is left today, the best time tomorrow, marked as such.
+// Lowest-risk start time, only from now on. If nothing good is left today, the best time tomorrow.
 function bestStart(dur, p, wake, sleep) {
-  const t = new Date(), now = Math.ceil((t.getHours() + t.getMinutes() / 60) * 4) / 4;
-  const nowOffset = mod24(now - wake);                          // how far into today's waking day we are
-  const awakeNow = nowOffset <= 24 - sleep;
+  const now = Math.ceil(nowHour() * 4) / 4, nowOffset = mod24(now - wake), awakeNow = nowOffset <= 24 - sleep;
   let today = null, tomorrow = null;
   for (let o = 0.5; o < 24; o += 0.25) {
     const s = mod24(wake + o), r = eventRisk(s, dur, p, wake, sleep);
@@ -281,31 +329,21 @@ function bestStart(dur, p, wake, sleep) {
     if (!tomorrow || r < tomorrow.r - 1e-9) tomorrow = { s, r, tomorrow: true };
     if ((!awakeNow || o >= nowOffset) && (!today || r < today.r - 1e-9)) today = { s, r, tomorrow: false };
   }
-  // keep today's pick unless it's still rough and tomorrow is clearly better
   if (today && (level(today.r) !== "high" || !tomorrow || tomorrow.r >= today.r - 0.05)) return today;
   return tomorrow;
 }
-const betterText = b => b.tomorrow ? `Better: tomorrow at <b>${clockLabel(b.s)}</b>` : `Better: try <b>${clockLabel(b.s)}</b>`;
-// The plan's own wake/bed times win over the person's usual ones
 const planWake = p => plan?.wake ?? p.wake_hour;
 const planSleep = p => (plan?.wake != null && plan?.bed != null) ? (mod24(plan.wake - plan.bed) || p.sleep_hours) : p.sleep_hours;
 const phaseAt = (h, p) => TIMED.find(r => { const bc = mod24(h - p.phi); return bc >= r.range[0] && bc < r.range[1]; });
-const isActive = ev => ev.kind === "exercise";
 const LIVE = "LIVE";                                             // the band streaming via live.py
 let live = null;
 const nameOf = w => w === LIVE ? "You (live)" : w;
-const possessive = w => w === LIVE ? "Your" : `${w}'s`;
-// One-line versions of each phase (full descriptions + numbers are in the explorer and on hover)
-const SHORT = { ramp: "Just woke up, heart working harder", plateau: "Steadiest, least tired", winddown: "Up a while, tiredness building",
-                late: "Most tiring hours", workout: "Exercise: heart up, recovery down" };
 
-// Basic parser: used when there's no Gemini key, or if Gemini fails
-// ---------- routine parsing (typed or spoken) -------------------------------
+// ---------- routine parsing (typed or spoken), basic fallback -------------------------
 const T = "(noon|midnight|\\d{1,2}(?::\\d{2})?\\s*(?:a\\.?m\\.?|p\\.?m\\.?)?)";
 const RANGE = new RegExp("(?:from\\s+)?" + T + "\\s*(?:-|–|to|until|till)\\s*" + T, "i");
 const SINGLE = new RegExp("(?:\\b(?:at|@|around|by|from)\\s+" + T + ")|(\\d{1,2}(?::\\d{2})?\\s*(?:a\\.?m\\.?|p\\.?m\\.?)|\\d{1,2}:\\d{2}|noon|midnight)", "i");
 const ACTIVE = /\b(gym|run|running|workout|work out|exercise|practice|lift|lifting|soccer|basketball|swim|yoga|climb|tennis|hike)\b/i;
-
 function parseTok(tok) {
   tok = tok.toLowerCase().replace(/\./g, "").trim();
   if (tok === "noon") return { h: 12, half: "pm" };
@@ -315,17 +353,16 @@ function parseTok(tok) {
   const h = +m[1] + (m[2] ? +m[2] / 60 : 0);
   return h > 24 ? null : { h, half: m[3] || null };
 }
-// Turn "9" into 9 AM or 9 PM using am/pm, then hints, then common sense
 function resolve(t, kind, chunk) {
   const h = t.h;
   if (t.half === "pm") return h < 12 ? h + 12 : h;
   if (t.half === "am") return h >= 12 ? h - 12 : h;
-  if (h >= 13) return h;                                        // 24-hour clock
-  if (kind === "wake") return h;                                // "wake at 9" = 9 AM
+  if (h >= 13) return h;
+  if (kind === "wake") return h;
   if (kind === "bed") return h === 12 ? 0 : (h >= 7 ? h + 12 : h);
   if (/\bmorning\b/i.test(chunk)) return h === 12 ? 0 : h;
   if (/\b(evening|night|tonight)\b/i.test(chunk)) return h < 12 ? h + 12 : h;
-  return h === 12 ? 12 : (h <= 7 ? h + 12 : h);                // 1-7 afternoon, 8-11 morning
+  return h === 12 ? 12 : (h <= 7 ? h + 12 : h);
 }
 function cleanLabel(chunk) {
   const s = chunk.replace(RANGE, " ").replace(SINGLE, " ").replace(/\d/g, " ")
@@ -344,7 +381,7 @@ function parseRoutine(text) {
     if (r) {
       const a = parseTok(r[1]), b = parseTok(r[2]);
       if (a && b) {
-        if (b.half && !a.half) {                                 // "2 to 3pm": start is the latest fit before the end
+        if (b.half && !a.half) {
           end = resolve(b, kind, chunk);
           const fits = [a.h, a.h + 12].filter(x => x < 24 && x <= end);
           start = fits.length ? Math.max(...fits) : resolve(a, kind, chunk);
@@ -367,7 +404,7 @@ function parseRoutine(text) {
 
 // ---------- calendar (.ics) ---------------------------------------------------
 function parseICS(text) {
-  const lines = text.replace(/\r?\n[ \t]/g, "").split(/\r?\n/), events = []; let cur = null;
+  const lines = text.replace(/\r?\n[ \t]/g, "").split(/\r?\n/), events = []; let c = null;
   const toDate = (key, v) => {
     if (/VALUE=DATE/.test(key) && !v.includes("T")) return null;
     const m = v.match(/(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)/);
@@ -375,13 +412,13 @@ function parseICS(text) {
     return m[7] ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5])) : new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]);
   };
   for (const line of lines) {
-    if (line === "BEGIN:VEVENT") cur = {};
-    else if (line === "END:VEVENT" && cur) { if (cur.start) events.push(cur); cur = null; }
-    else if (cur && line.includes(":")) {
+    if (line === "BEGIN:VEVENT") c = {};
+    else if (line === "END:VEVENT" && c) { if (c.start) events.push(c); c = null; }
+    else if (c && line.includes(":")) {
       const i = line.indexOf(":"), key = line.slice(0, i), v = line.slice(i + 1);
-      if (key.startsWith("DTSTART")) cur.start = toDate(key, v);
-      else if (key.startsWith("DTEND")) cur.end = toDate(key, v);
-      else if (key.startsWith("SUMMARY")) cur.label = v.replace(/\\,/g, ",");
+      if (key.startsWith("DTSTART")) c.start = toDate(key, v);
+      else if (key.startsWith("DTEND")) c.end = toDate(key, v);
+      else if (key.startsWith("SUMMARY")) c.label = v.replace(/\\,/g, ",");
     }
   }
   return events.filter(e => e.start).map(e => ({
@@ -390,88 +427,69 @@ function parseICS(text) {
 }
 
 // ---------- Gemini Live API (voice, text and calendar -> one structured plan) -------
-// The model answers by calling set_plan(...) with the events, so we get clean data
-// instead of free text. Audio is streamed as 16 kHz PCM; the key stays in this browser.
 const GEMINI_MODELS = ["gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025"];
 const GEMINI_URL = key => "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=" + encodeURIComponent(key);
 const SET_PLAN = {
   name: "set_plan",
   description: "Record the person's plan for one day: when they wake up and go to sleep, and each activity with its time.",
-  parameters: {
-    type: "OBJECT",
-    properties: {
-      wake_time: { type: "STRING", description: "When they wake up, 24-hour HH:MM, only if mentioned" },
-      sleep_time: { type: "STRING", description: "When they go to sleep, 24-hour HH:MM, only if mentioned" },
-      events: {
-        type: "ARRAY",
-        description: "Every activity with a time, in order. Not sleep or waking up.",
-        items: {
-          type: "OBJECT",
-          properties: {
-            label: { type: "STRING", description: "Short name, 1-3 words, e.g. 'Class', 'Gym', 'Study session'" },
-            start: { type: "STRING", description: "Start, 24-hour HH:MM" },
-            end: { type: "STRING", description: "End, 24-hour HH:MM, if known" },
-            kind: { type: "STRING", enum: ["class", "study", "work", "exercise", "meal", "social", "nap", "other"] },
-          },
-          required: ["label", "start", "kind"],
-        },
-      },
-    },
-    required: ["events"],
-  },
+  parameters: { type: "OBJECT", properties: {
+    wake_time: { type: "STRING", description: "When they wake up, 24-hour HH:MM, only if mentioned" },
+    sleep_time: { type: "STRING", description: "When they go to sleep, 24-hour HH:MM, only if mentioned" },
+    events: { type: "ARRAY", description: "Every activity with a time, in order. Not sleep or waking up.",
+      items: { type: "OBJECT", properties: {
+        label: { type: "STRING", description: "Short name, 1-3 words, e.g. 'Class', 'Gym', 'Study session'" },
+        start: { type: "STRING", description: "Start, 24-hour HH:MM" },
+        end: { type: "STRING", description: "End, 24-hour HH:MM, if known" },
+        kind: { type: "STRING", enum: ["class", "study", "work", "exercise", "meal", "social", "nap", "other"] },
+      }, required: ["label", "start", "kind"] } },
+  }, required: ["events"] },
 };
 const GEMINI_SYSTEM = `You turn what a college student says or types about their day into a structured plan.
 Always respond by calling set_plan exactly once. Do not ask questions and do not chat.
 Use 24-hour HH:MM times. Resolve am/pm from context: classes, meals and the gym are usually daytime; "study until 1" late at night means 01:00.
 Ignore filler words and reasons. Put waking up in wake_time and going to sleep in sleep_time, not in events.
 Give each event a short, clean label and the best kind. If no end time is given, leave end empty.`;
-
 const keyStore = {
   get() { try { return localStorage.getItem("cf_gemini_key") || ""; } catch { return ""; } },
   set(v) { try { v ? localStorage.setItem("cf_gemini_key", v) : localStorage.removeItem("cf_gemini_key"); } catch {} },
 };
-let liveModel = null;                                          // the model that worked last time
-
+let liveModel = null;
 async function readMsg(ev) { return JSON.parse(typeof ev.data === "string" ? ev.data : await ev.data.text()); }
-function openLive() {                                          // try each model until setup succeeds
+function openLive() {
   const key = keyStore.get();
   if (!key) return Promise.reject(new Error("no key"));
   const models = liveModel ? [liveModel, ...GEMINI_MODELS.filter(m => m !== liveModel)] : GEMINI_MODELS;
   const attempt = (i, lastErr) => {
     if (i >= models.length) return Promise.reject(lastErr);
-    return new Promise((resolve, reject) => {
+    return new Promise((res, rej) => {
       const ws = new WebSocket(GEMINI_URL(key));
-      const timer = setTimeout(() => { ws.close(); reject(new Error("Gemini didn't answer")); }, 9000);
+      const timer = setTimeout(() => { ws.close(); rej(new Error("Gemini didn't answer")); }, 9000);
       ws.onopen = () => ws.send(JSON.stringify({ setup: {
-        model: "models/" + models[i],
-        generationConfig: { responseModalities: ["AUDIO"] },          // live models speak; we only read the tool call
-        systemInstruction: { parts: [{ text: GEMINI_SYSTEM }] },
-        tools: [{ functionDeclarations: [SET_PLAN] }],
-        inputAudioTranscription: {},
+        model: "models/" + models[i], generationConfig: { responseModalities: ["AUDIO"] },
+        systemInstruction: { parts: [{ text: GEMINI_SYSTEM }] }, tools: [{ functionDeclarations: [SET_PLAN] }], inputAudioTranscription: {},
       } }));
       ws.onmessage = async ev => {
         const msg = await readMsg(ev);
-        if (msg.setupComplete) { clearTimeout(timer); ws.onmessage = null; ws.onclose = null; liveModel = models[i]; resolve(ws); }
+        if (msg.setupComplete) { clearTimeout(timer); ws.onmessage = null; ws.onclose = null; liveModel = models[i]; res(ws); }
       };
-      ws.onclose = e => { clearTimeout(timer); reject(new Error(e.reason || `connection closed (${e.code})`)); };
+      ws.onclose = e => { clearTimeout(timer); rej(new Error(e.reason || `connection closed (${e.code})`)); };
     }).catch(err => attempt(i + 1, err));
   };
   return attempt(0, null);
 }
-// Listen on an open session; resolves with set_plan's arguments
 function waitForPlan(ws, { onTranscript, timeout = 25000 } = {}) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Gemini didn't return a plan")), timeout);
+  return new Promise((res, rej) => {
+    const timer = setTimeout(() => rej(new Error("Gemini didn't return a plan")), timeout);
     ws.onmessage = async ev => {
       const msg = await readMsg(ev);
       const said = msg.serverContent?.inputTranscription?.text;
       if (said && onTranscript) onTranscript(said);
       for (const call of msg.toolCall?.functionCalls || []) {
         ws.send(JSON.stringify({ toolResponse: { functionResponses: [{ id: call.id, name: call.name, response: { result: "ok" } }] } }));
-        if (call.name === "set_plan") { clearTimeout(timer); resolve(call.args || {}); }
+        if (call.name === "set_plan") { clearTimeout(timer); res(call.args || {}); }
       }
     };
-    ws.onclose = e => { clearTimeout(timer); reject(new Error(e.reason || "connection closed")); };
+    ws.onclose = e => { clearTimeout(timer); rej(new Error(e.reason || "connection closed")); };
   });
 }
 async function geminiFromText(text) {
@@ -482,10 +500,7 @@ async function geminiFromText(text) {
     return await result;
   } finally { ws.close(); }
 }
-const hhmm = s => {
-  const m = String(s || "").match(/(\d{1,2}):?(\d{2})?/);
-  return m ? mod24(+m[1] + (m[2] ? +m[2] / 60 : 0)) : null;
-};
+const hhmm = s => { const m = String(s || "").match(/(\d{1,2}):?(\d{2})?/); return m ? mod24(+m[1] + (m[2] ? +m[2] / 60 : 0)) : null; };
 function planFromGemini(args) {
   const events = (args.events || []).filter(e => hhmm(e.start) !== null).map(e => {
     const start = hhmm(e.start), end = hhmm(e.end);
@@ -493,8 +508,6 @@ function planFromGemini(args) {
   });
   return { events, wake: hhmm(args.wake_time), bed: hhmm(args.sleep_time) };
 }
-
-// Voice: stream the microphone to Gemini Live; on stop, wait for set_plan
 const voice = { ws: null, ctx: null, stream: null, node: null, result: null, transcript: "" };
 async function startVoice() {
   setStatus("busy", "sparkles", "Connecting to Gemini...");
@@ -515,7 +528,7 @@ async function startVoice() {
     voice.ws.send(JSON.stringify({ realtimeInput: { audio: { data: btoa(bin), mimeType: "audio/pcm;rate=16000" } } }));
   };
   src.connect(voice.node); voice.node.connect(voice.ctx.destination);
-  setStatus("busy", "mic", `Listening (Gemini Live, ${liveModel}). Tap Stop when you're done.`);
+  setStatus("busy", "mic", `Listening (Gemini Live). Tap the mic again when you're done.`);
 }
 async function stopVoice() {
   voice.node?.disconnect(); voice.stream?.getTracks().forEach(t => t.stop()); voice.ctx?.close();
@@ -525,26 +538,21 @@ async function stopVoice() {
   try {
     ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
     const args = await Promise.race([voice.result, new Promise((_, rej) => setTimeout(() => rej(new Error("slow")), 12000))])
-      .catch(async () => {                                   // nudge: ask for the plan from what was heard
+      .catch(async () => {
         if (!voice.transcript.trim()) throw new Error("Gemini didn't hear anything");
         ws.send(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text: "Here is what I said: " + voice.transcript }] }], turnComplete: true } }));
         return await voice.result;
       });
     applyPlan(planFromGemini(args), "voice");
   } catch (err) {
-    setStatus("err", "alert", "Gemini voice failed: " + err.message + ". Using the basic parser on the transcript.");
-    if ($("routine").value.trim()) applyPlan(parseRoutine($("routine").value), "text");
+    setStatus("err", "alert", "Gemini voice failed: " + err.message + ". Used the basic parser on the transcript.");
+    if ($("routine").value.trim()) applyPlan(parseRoutine($("routine").value), "text", true);
   } finally { ws.close(); }
 }
-
-// ---------- understanding input (Gemini first, basic parser as fallback) ------------
-function setStatus(kind, iconName, text) {
-  $("status").className = kind || "";
-  $("status").innerHTML = text ? icon(iconName) + `<span>${text}</span>` : "";
-}
+function setStatus(kind, iconName, text) { $("status").className = kind || ""; $("status").innerHTML = text ? icon(iconName) + `<span>${text}</span>` : ""; }
 function idleStatus() {
-  if (keyStore.get()) setStatus("on", "sparkles", `Gemini Live is on${liveModel ? " (" + liveModel + ")" : ""}: voice, text and calendars are understood by Gemini.`);
-  else setStatus("", "sparkles", "Using the basic parser. Add a free Gemini key (Gemini button) for much better voice and text understanding.");
+  if (keyStore.get()) setStatus("on", "sparkles", "Gemini Live is on: voice, text and calendars are understood by Gemini.");
+  else setStatus("", "sparkles", "Basic parser. Add a free Gemini key for better voice and text understanding.");
 }
 async function understandText(text, source) {
   if (!text.trim()) return;
@@ -556,262 +564,317 @@ async function understandText(text, source) {
   applyPlan(parseRoutine(text), source);
 }
 function applyPlan(parsed, source, keepStatus) {
-  if ($("person").value === "all") $("person").value = PEOPLE[0];
-  const person = $("person").value;
   const events = (parsed.events || []).map(e => ({ ...e, kind: e.kind || (ACTIVE.test(e.label) ? "exercise" : "other") }));
-  plan = { person, compare: ($("compare").value && $("compare").value !== person) ? $("compare").value : null,
+  plan = { person: cur, compare: ($("compare").value && $("compare").value !== cur) ? $("compare").value : null,
            events, wake: parsed.wake ?? null, bed: parsed.bed ?? null, source };
   if (!keepStatus) idleStatus();
   redraw();
 }
 
-// ---------- ring ---------------------------------------------------------------------
-function drawRing() {
-  const person = $("person").value, focus = person !== "all";
-  const phi = focus ? D.people[person].phi : median(PEOPLE.map(w => D.people[w].phi));
-  const p = focus ? D.people[person] : null;
-  const phases = TIMED.map(r => ({ name: r.name, color: r.color, from: mod24(phi + r.range[0]), to: mod24(phi + r.range[1]) }));
-  const sleep = focus ? { from: mod24(planWake(p) - planSleep(p)), to: planWake(p) } : null;
-  const events = focus && plan ? plan.events.map(ev => {
-    const lv = level(eventRisk(ev.start, ev.dur, p, planWake(p), planSleep(p)));
+// ---------- today -----------------------------------------------------------------
+function drawToday() {
+  const p = D.people[cur], h = nowHour(), wake = planWake(p), sleep = planSleep(p);
+  const asleepNow = riskAt(h, p, wake, sleep) === null;
+  const ph = phaseAt(h, p);
+  const phases = TIMED.map(r => ({ name: r.label, color: r.color, from: mod24(p.phi + r.range[0]), to: mod24(p.phi + r.range[1]) }));
+  const events = plan ? plan.events.map(ev => {
+    const lv = level(eventRisk(ev.start, ev.dur, p, wake, sleep));
     return { label: ev.label, start: ev.start, dur: ev.dur, color: LEVEL_COLOR[lv], note: SAY[lv] };
   }) : [];
-  const people = PEOPLE.map(w => ({ id: w, low: D.people[w].phi, you: w === person }));
-  if (person === LIVE) people.push({ id: "You", low: p.phi, you: true });
-  const t = new Date(), nowHour = t.getHours() + t.getMinutes() / 60;
-  const liveLevel = person === LIVE && live?.now && !live.now.asleep && !live.now.probably_asleep && live.now.stale_hours < 2 ? live.now.level : null;
-  const now = { hour: nowHour, color: liveLevel ? LEVEL_COLOR[liveLevel] : "#fff", label: "now, " + clockLabel(nowHour) };
-  const lows = PEOPLE.map(w => D.people[w].phi);
-  let center;
-  if (focus) {
-    const later = PEOPLE.filter(w => w !== person && D.people[w].phi > p.phi).length;
-    const others = PEOPLE.filter(w => w !== person).length;
-    center = { big: p.phi_label, small: `your low point\nearlier than ${later} of ${others} ${person === LIVE ? "participants" : "others"}` };
-  } else {
-    center = { big: `${(Math.max(...lows) - Math.min(...lows)).toFixed(1)} h`, small: "spread between\neveryone's low points" };
-  }
-  RingChart.render($("ring"), { phases, sleep, events, people, center, now });
-  $("ringsub").textContent = focus
-    ? "Midnight at the top; the white hand is now. The colored band is your day's phases, the hatched part is your usual sleep, marks on the edge are your plans. Gray dots are everyone else's low point; the white one is you."
-    : "Midnight at the top. Each dot is one person's low point, when their heart rate bottoms out. The band shows the typical day's phases. Pick yourself to see yours.";
-  const avg = r => { const s = r.stats || {};          // real averages, shown on hover
-    return `Real averages from ${r.n_hours} hours, ${r.n_people} people: heart rate ${Math.round(s.hr ?? 0)} bpm, ${Math.round(s.steps ?? 0)} steps/hr, up ${(s.hours_awake ?? 0).toFixed(1)} h`; };
-  $("phases").innerHTML = TIMED.map(r => `<div class="phase" title="${avg(r)}"><span class="dot" style="background:${r.color}"></span><b>${r.name}</b>
-      <span class="t">${clockLabel(phi + r.range[0])}–${clockLabel(phi + r.range[1])}</span><span class="d">${SHORT[r.key] || ""}</span></div>`).join("") +
-    (REGION.workout ? `<div class="phase" title="${avg(REGION.workout)}"><span class="dot" style="background:${REGION.workout.color}"></span><b>${REGION.workout.name}</b><span class="d">${SHORT.workout}</span></div>` : "") +
-    `<p class="hint" style="margin:2px 2px 0">Hover a phase for its real averages.</p>`;
-}
-
-// ---------- heart-rate rhythm card ------------------------------------------------
-function drawClock() {
-  const person = $("person").value, t = [...Array(97).keys()].map(i => i / 4), traces = [];
-  let lo = Infinity, hi = -Infinity;
-  if (person === "all") {
-    PEOPLE.forEach((w, i) => {
-      const p = D.people[w], c = PALETTE[i % PALETTE.length], ys = t.map(h => hrCurve(p, h));
-      lo = Math.min(lo, ...ys); hi = Math.max(hi, ...ys);
-      traces.push({ x: t, y: ys, mode: "lines", name: w, line: { color: c, width: 2 }, hovertemplate: `${w}: %{y:.0f} bpm<extra></extra>` });
-    });
-    const lows = PEOPLE.map(w => D.people[w].phi);
-    $("pname").textContent = "Everyone has a different body clock";
-    $("psummary").innerHTML = `<p class="summary">Each line is one person's heart rate across the day. Their low points are spread over
-      <b>${(Math.max(...lows) - Math.min(...lows)).toFixed(1)} hours</b>, so 9 AM is the morning for one person and the middle of the night for another.
-      <b>Pick yourself at the top.</b></p>`;
-  } else {
-    const p = D.people[person], ys = t.map(h => hrCurve(p, h));
-    lo = Math.min(...ys); hi = Math.max(...ys);
-    traces.push({ x: t, y: ys, mode: "lines", name: "your heart-rate rhythm", line: { color: "#ff375f", width: 3.5 }, hovertemplate: "%{y:.0f} bpm<extra></extra>" });
-    const aw = p.hours.filter(h => h.hr && !h.asleep), sl = p.hours.filter(h => h.hr && h.asleep);
-    if (aw.length) traces.push({ x: aw.map(h => h.hour + .5), y: aw.map(h => h.hr), mode: "markers", name: "awake hours", marker: { size: 5, color: "#8e8e93", opacity: .7 }, hoverinfo: "skip" });
-    if (sl.length) traces.push({ x: sl.map(h => h.hour + .5), y: sl.map(h => h.hr), mode: "markers", name: "asleep hours", marker: { size: 5, color: "#64d2ff", opacity: .8 }, hoverinfo: "skip" });
-    for (const h of [...aw, ...sl]) { lo = Math.min(lo, h.hr); hi = Math.max(hi, h.hr); }
-    traces.push({ x: [p.phi], y: [p.baseline - p.amp], mode: "markers", showlegend: false, hovertemplate: `low point ${p.phi_label}<extra></extra>`,
-                  marker: { symbol: "triangle-down", size: 14, color: "#f5f5f7" } });
-    const other = plan?.compare && plan.compare !== person ? D.people[plan.compare] : null;
-    if (other) {                                               // the friend you're comparing with
-      const oy = t.map(h => hrCurve(other, h));
-      lo = Math.min(lo, ...oy); hi = Math.max(hi, ...oy);
-      traces.push({ x: t, y: oy, mode: "lines", name: nameOf(plan.compare), line: { color: "#ff9f0a", width: 2.5, dash: "dot" },
-                    hovertemplate: `${nameOf(plan.compare)}: %{y:.0f} bpm<extra></extra>` });
-      traces.push({ x: [other.phi], y: [other.baseline - other.amp], mode: "markers", showlegend: false,
-                    hovertemplate: `${nameOf(plan.compare)} low point ${other.phi_label}<extra></extra>`,
-                    marker: { symbol: "triangle-down", size: 12, color: "#ff9f0a" } });
-    }
-    const steady = REGION.plateau?.range, late = REGION.late?.range;
-    const tile = (label, value) => `<div class="tile"><span>${label}</span><b title="${value}">${value}</b></div>`;
-    $("pname").textContent = `${possessive(person)} body clock`;
-    $("psummary").innerHTML = `<div class="tiles">` + tile("Low point", p.phi_label) + tile("Usually up", p.wake_label) +
-      tile("Sleep", p.sleep_hours.toFixed(1) + " h") +
-      (steady ? tile("Best stretch", `${clockLabel(p.phi + steady[0])}–${clockLabel(p.phi + steady[1])}`) : "") + `</div>` +
-      `<p class="summary">Your heart rate bottoms out around <b>${p.phi_label}</b> (the white triangle).` +
-      (plan?.compare && plan.compare !== person ? ` The dotted orange line is ${nameOf(plan.compare)}, whose low point is <b>${D.people[plan.compare].phi_label}</b>.` : "") +
-      (late ? ` After about <b>${clockLabel(p.phi + late[0])}</b> your body starts winding down for the night.` : "") + `</p>`;
-  }
-  const pad = Math.max(4, (hi - lo) * 0.12);
-  Plotly.react("clock", traces, { template: TPL,
-    margin: { l: 40, r: 8, t: 8, b: 30 }, showlegend: false,
-    xaxis: { range: [0, 24], ...TICKS }, yaxis: { range: [lo - pad, hi + pad], title: { text: "bpm", font: { size: 11 } } },
-  }, { displayModeBar: false, responsive: true });
-}
-
-// ---------- your day: timeline -------------------------------------------------------
-// One person's timeline: phase bar in their clock time, usual sleep, plans on top
-function timelineHTML(w) {
-  const p = D.people[w], wake = planWake(p), sleep = planSleep(p);
-  const pct = h => (h / 24 * 100).toFixed(3) + "%";
-  let bar = "", chips = "";
-  const lanes = [];
-  for (const r of TIMED) for (const [x0, x1] of splitBand(mod24(p.phi + r.range[0]), r.range[1] - r.range[0]))
-    bar += `<div class="seg" style="left:${pct(x0)};width:${pct(x1 - x0)};background:${r.color}"></div>`;
-  splitBand(mod24(wake - sleep), sleep).forEach(([x0, x1], i) =>
-    bar += `<div class="sleepseg" style="left:${pct(x0)};width:${pct(x1 - x0)}">${i === 0 && x1 - x0 > 2 ? "sleep" : ""}</div>`);
-  const hourPx = Math.max(($("dayplot").clientWidth || 640) / 24, 1);
-  (plan?.events || []).forEach(ev => {
-    const lv = level(eventRisk(ev.start, ev.dur, p, wake, sleep));
-    const tip = `${ev.label}, ${clockLabel(ev.start)}–${clockLabel(ev.start + ev.dur)}: ${SAY[lv]}`;
-    splitBand(ev.start, ev.dur).forEach(([x0, x1], part) => {
-      const labelled = part === 0;
-      const wdt = labelled ? Math.max(x1 - x0, (ev.label.length * 8 + 28) / hourPx) : Math.max(x1 - x0, 0.3);
-      const left = Math.min(x0, 24 - wdt);
-      let lane = lanes.findIndex(used => used.every(([a, b]) => left + wdt + 0.15 <= a || left >= b + 0.15));
-      if (lane < 0) { lane = lanes.length; lanes.push([]); }
-      lanes[lane].push([left, left + wdt]);
-      chips += `<div class="chip ${lv}" style="left:${pct(left)};width:${pct(wdt)};top:${lane * 34}px" title="${tip}">${labelled ? ev.label : ""}</div>`;
-    });
+  const liveNow = cur === LIVE && live?.now && !live.now.asleep && !live.now.probably_asleep && live.now.stale_hours < 2 ? live.now : null;
+  const phaseName = asleepNow ? "Usually asleep" : liveNow ? (REGION[liveNow.region]?.label || ph?.label) : ph?.label;
+  const phaseColor = asleepNow ? "#888" : liveNow ? (REGION[liveNow.region]?.color || ph?.color) : ph?.color;
+  RingChart.render($("ring"), {
+    phases, events, sleep: { from: mod24(wake - sleep), to: wake },
+    low: { hour: p.phi, label: `Heart-rate low, ${p.phi_label}` },
+    others: PEOPLE.filter(w => w !== cur).map(w => D.people[w].phi),
+    now: { hour: h },
+    center: { time: hhmmLabel(h), phase: phaseName, phaseColor, small: `your low is ~${p.phi_label}` },
   });
-  const ticks = [0, 3, 6, 9, 12, 15, 18, 21, 24].map(h => `<span style="left:${pct(h)}">${TICKS.ticktext[h / 3]}</span>`).join("");
-  return `<div class="timeline">
-      <div class="tl-chips" style="height:${Math.max(1, lanes.length) * 34}px">${chips ||
-        '<span class="hint" style="position:absolute;top:6px;left:0">Add your plans to see them here.</span>'}</div>
-      <div class="tl-bar">${bar}</div><div class="tl-ticks">${ticks}</div></div>`;
-}
+  $("legend").innerHTML = TIMED.map(r => `<span><span class="dot" style="background:${r.color}"></span><b>${r.label}</b> ${clockLabel(p.phi + r.range[0])}–${clockLabel(p.phi + r.range[1])}</span>`).join("") +
+    `<span><span class="dot" style="background:#2a2b2c;border:1px dashed #666"></span>Usual sleep</span>`;
 
-function drawDay() {
-  const person = $("person").value;
-  if (person === "all") {
-    $("dayname").textContent = "Your day";
-    $("daysub").textContent = "Pick yourself at the top to see when each phase happens and where your plans land.";
-    $("dayplot").innerHTML = ""; $("phasekey").innerHTML = ""; return;
+  // one line of advice from the phase and the two-process estimate
+  const r = riskAt(h, p, wake, sleep), lv = level(r);
+  let advice;
+  if (asleepNow) advice = `You're usually asleep at this hour. Your heart rate bottoms out around ${p.phi_label}.`;
+  else {
+    let until = null;                                              // when does the tiredness level change?
+    for (let o = 0.25; o <= 24; o += 0.25) { const l2 = level(riskAt(h + o, p, wake, sleep)); if (l2 !== lv) { until = h + o; break; } }
+    const tail = lv === "low" ? "a good window for focused work" : lv === "moderate" ? "fine for most things, lighter tasks fit best" : "a rough time for anything demanding";
+    advice = `${ADVICE[ph?.key] || ""} Estimated tiredness is ${TIRED[lv].toLowerCase()}: ${tail}${until !== null ? ` until about ${clockLabel(until)}` : ""}.`;
   }
-  const other = plan?.compare && plan.compare !== person ? plan.compare : null;
-  const who = [person, ...(other ? [other] : [])];
-  const head = w => `<div class="tl-name"><span>${possessive(w)} day</span><span class="hint">low point ${D.people[w].phi_label}</span></div>`;
-  $("dayplot").innerHTML = who.map(w => (other ? head(w) : "") + timelineHTML(w)).join(`<div class="tl-gap"></div>`);
-  $("dayname").textContent = other ? `${nameOf(person)} vs ${nameOf(other)}` : `${possessive(person)} day`;
-  $("daysub").textContent = (other
-    ? "Same plans on both days. Each bar is that person's phases in clock time, so the same plan can land in a different phase."
-    : "Your day's phases in your own clock time.") +
-    (plan ? ` Green = good time, yellow = okay, red = rough time, gray = usually asleep${plan.wake != null ? ` (waking at ${clockLabel(plan.wake)})` : ""}.` : " Add plans to see where they land.");
-  $("phasekey").innerHTML = TIMED.map(r => `<span><span class="dot" style="background:${r.color}"></span>${r.name}</span>`).join("");
+  $("advice").textContent = advice;
+  const stats = (liveNow ? REGION[liveNow.region] : ph)?.stats || {};
+  $("mHr").textContent = liveNow?.hr != null ? Math.round(liveNow.hr) : Math.round(hrCurve(p, h));
+  $("mHrU").textContent = liveNow?.hr != null ? "bpm · live" : "bpm · fitted";
+  $("mHrv").textContent = liveNow?.rmssd != null ? Math.round(liveNow.rmssd) : stats.rmssd != null ? Math.round(stats.rmssd) : "–";
+  $("mHrvU").textContent = liveNow?.rmssd != null ? "ms · live" : "ms · typical this phase";
+  $("mTired").textContent = TIRED[lv];
 }
 
-// ---------- plan table -------------------------------------------------------------
-function renderPlan() {
-  if (!plan) { $("plan").innerHTML = ""; return; }
-  if (!plan.events.length) { $("plan").innerHTML = `<p class="empty">No activities with times found. Try "gym at 5pm" or "class 10 to 11:30".</p>`; return; }
-  const who = [plan.person, ...(plan.compare ? [plan.compare] : [])];
-  const head = who.map(w => `<th>${nameOf(w)} · low ${D.people[w].phi_label}</th>`).join("");
-  const rows = plan.events.map(ev => `<tr><td><b>${ev.label}</b><br><span class="hint">${clockLabel(ev.start)}–${clockLabel(ev.start + ev.dur)}</span></td>` +
-    who.map(w => {
-      const p = D.people[w], r = eventRisk(ev.start, ev.dur, p, planWake(p), planSleep(p)), lv = level(r);
-      let tip = lv === "asleep" ? "" : (isActive(ev) ? "Workout" : phaseAt(ev.start + ev.dur / 2, p)?.name || "");
-      if (lv === "high" || lv === "asleep") { const b = bestStart(ev.dur, p, planWake(p), planSleep(p)); if (b) tip += `${tip ? "<br>" : ""}${betterText(b)}`; }
-      return `<td><span class="pill ${lv}">${SAY[lv]}</span><br><span class="hint">${tip}</span></td>`;
-    }).join("") + "</tr>").join("");
-  const wakeTxt = plan.wake != null ? `your ${clockLabel(plan.wake)} wake-up` : "your usual wake-up";
-  $("plan").innerHTML = `<table><tr><th>Plan</th>${head}</tr>${rows}</table>
-    <p class="note">How we judge it: how long you've been up (from ${wakeTxt}) plus how close you are to your body's low point.
-    Built on sleep research (Van Dongen 2003); not yet checked against how people actually feel.</p>`;
+// ---------- plan ---------------------------------------------------------------
+function drawPlan() {
+  const p = D.people[cur], wake = planWake(p), sleep = planSleep(p), bed = mod24(wake - sleep);
+  const now = nowHour(), awakeNow = riskAt(now, p, wake, sleep) !== null;
+  const startRow = awakeNow ? Math.floor(now) : Math.floor(wake);
+  const rows = [];
+  for (let k = 0; k < 24; k++) { const H = mod24(startRow + k); if (riskAt(H + 0.5, p, wake, sleep) === null && riskAt(H, p, wake, sleep) === null) break; rows.push(H); }
+  const other = plan?.compare && plan.compare !== cur ? plan.compare : null;
+  const card = ev => {
+    const r = eventRisk(ev.start, ev.dur, p, wake, sleep), lv = level(r);
+    const chips = [];
+    if (other) { const o = D.people[other], lo = level(eventRisk(ev.start, ev.dur, o, planWake(o), planSleep(o)));
+      chips.push(`<span class="chip" style="color:${LEVEL_COLOR[lo]}">${nameOf(other)}: ${SAY[lo].toLowerCase()}</span>`); }
+    if (lv === "high" || lv === "asleep") { const b = bestStart(ev.dur, p, wake, sleep);
+      if (b) chips.push(`<span class="chip" style="color:var(--good)">Better: ${b.tomorrow ? "tomorrow " : ""}${hhmmLabel(b.s)}</span>`); }
+    const phase = ev.kind === "exercise" ? "" : (phaseAt(ev.start + ev.dur / 2, p)?.label || "");
+    return `<div class="ev" style="border-left-color:${LEVEL_COLOR[lv]}"><div><div class="t">${ev.label}</div>
+      <div class="s">${hhmmLabel(ev.start)} – ${hhmmLabel(ev.start + ev.dur)} · ${SAY[lv]}${phase && lv !== "asleep" ? " · " + phase : ""}</div></div>
+      <div class="chips">${chips.join("")}</div></div>`;
+  };
+  const evs = (plan?.events || []).slice().sort((a, b) => mod24(a.start - wake) - mod24(b.start - wake));
+  const placed = new Set(), byRow = {};
+  for (const ev of evs) { const H = Math.floor(mod24(ev.start)); if (rows.includes(H)) { (byRow[H] = byRow[H] || []).push(ev); placed.add(ev); } }
+  const nowOffset = mod24(now - wake);
+  const earlier = evs.filter(ev => !placed.has(ev) && awakeNow && mod24(ev.start - wake) < nowOffset && riskAt(ev.start, p, wake, sleep) !== null);
+  const overnight = evs.filter(ev => !placed.has(ev) && !earlier.includes(ev));
+  let html = rows.map((H, i) => {
+    const ph = phaseAt(H + 0.5, p);
+    const inner = (byRow[H] || []).map(card).join("") || `<span class="open">${i === 0 && awakeNow ? "Open window right now" : "Open"}</span>`;
+    return `<div class="cal-row${i === 0 && awakeNow ? " now" : ""}"><div class="cal-time">${hhmmLabel(H)}<br><span class="ph">${ph?.label || ""}</span></div><div class="cal-slot">${inner}</div></div>`;
+  }).join("");
+  if (overnight.length) html += `<p class="group-h">During your usual sleep (${clockLabel(bed)} – ${clockLabel(wake)})</p>` + overnight.map(card).join("");
+  if (earlier.length) html += `<p class="group-h">Earlier today</p><div style="opacity:.55;display:grid;gap:7px">` + earlier.map(card).join("") + `</div>`;
+  $("cal").innerHTML = html;
+  $("evCount").textContent = `${evs.length} plan${evs.length === 1 ? "" : "s"}`;
+  $("planSub").textContent = awakeNow ? `Showing ${nameOf(cur)}'s body-clock day from ${hhmmLabel(Math.floor(now))} onward` : `${nameOf(cur)} is usually asleep now, so this starts at wake-up (${clockLabel(wake)})`;
+  $("calSub").textContent = `Hour by hour until bedtime (${clockLabel(bed)})${plan?.wake != null ? `, waking at ${clockLabel(plan.wake)}` : ""}` + (other ? ` · compared with ${nameOf(other)}` : "");
 }
 
-function redraw() { drawRing(); drawClock(); drawDay(); renderPlan(); }
+// ---------- details ---------------------------------------------------------------
+const TPL = { layout: { paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)", font: { color: "#888", family: "Nunito, sans-serif" },
+  hoverlabel: { bgcolor: "#1e1f20", bordercolor: "#3a3b3c", font: { color: "#eee" } } } };
+function drawDetails() {
+  const p = D.people[cur], t = [...Array(97).keys()].map(i => i / 4), traces = [];
+  const ys = t.map(h => hrCurve(p, h));
+  let lo = Math.min(...ys), hi = Math.max(...ys);
+  traces.push({ x: t, y: ys, mode: "lines", name: "fitted", line: { color: "#42dc69", width: 3 }, hovertemplate: "%{y:.0f} bpm<extra></extra>" });
+  const aw = (p.hours || []).filter(x => x.hr && !x.asleep), sl = (p.hours || []).filter(x => x.hr && x.asleep);
+  if (aw.length) traces.push({ x: aw.map(x => x.hour + .5), y: aw.map(x => x.hr), mode: "markers", marker: { size: 4, color: "#888", opacity: .6 }, hoverinfo: "skip" });
+  if (sl.length) traces.push({ x: sl.map(x => x.hour + .5), y: sl.map(x => x.hr), mode: "markers", marker: { size: 4, color: "#5fa8a6", opacity: .7 }, hoverinfo: "skip" });
+  const shown = [...aw, ...sl].map(x => x.hr);
+  if (shown.length) { lo = Math.min(lo, ...shown); hi = Math.min(Math.max(hi, ...shown), Math.max(...ys) + 25); }
+  traces.push({ x: [p.phi], y: [p.baseline - p.amp], mode: "markers", hovertemplate: `low ${p.phi_label}<extra></extra>`,
+                marker: { size: 11, color: "#101112", line: { color: "#fff", width: 2 } } });
+  const other = plan?.compare && plan.compare !== cur ? D.people[plan.compare] : null;
+  if (other) { const oy = t.map(h => hrCurve(other, h)); lo = Math.min(lo, ...oy); hi = Math.max(hi, ...oy);
+    traces.push({ x: t, y: oy, mode: "lines", line: { color: "#d7ae32", width: 2, dash: "dot" }, hovertemplate: `${nameOf(plan.compare)}: %{y:.0f} bpm<extra></extra>` }); }
+  const pad = Math.max(4, (hi - lo) * 0.12);
+  const ax = { gridcolor: "#1e1f20", zeroline: false, linecolor: "#222324", tickfont: { color: "#777", size: 11 } };
+  Plotly.react("clock", traces, { template: TPL, margin: { l: 36, r: 8, t: 10, b: 28 }, showlegend: false,
+    xaxis: { ...ax, range: [0, 24], tickvals: [0, 6, 12, 18, 24], ticktext: ["00:00", "06:00", "12:00", "18:00", "24:00"] },
+    yaxis: { ...ax, range: [lo - pad, hi + pad] } }, { displayModeBar: false, responsive: true });
+  $("phiBadge").textContent = `φ ≈ ${p.phi_label}`;
+  $("clockNote").textContent = (aw.length || sl.length ? "Dots are measured hours (grey awake, teal asleep); spikes above the chart are workouts. " : "") +
+    (other ? `Dotted gold: ${nameOf(plan.compare)} (low ${other.phi_label}). ` : "") + "White ring: the fitted low.";
+  const days = new Set((p.hours || []).map(x => x.date)).size, onMap = (p.hours || []).filter(x => x.node).length;
+  const kv = (k, v) => `<div class="kv"><span>${k}</span><span>${v}</span></div>`;
+  $("quality").innerHTML =
+    (p.hours?.length ? kv("Hours of data", `${p.hours.length} over ${days} days`) + kv("Awake hours on the map", onMap) : kv("Hour-by-hour data", "left out of the public build")) +
+    kv("Fitted baseline HR", `${p.baseline.toFixed(0)} bpm`) + kv("Fitted amplitude", `±${p.amp.toFixed(1)} bpm`) +
+    kv("Steps effect", `${sign(p.d * 1000)} bpm per 1,000 steps`) + kv("Usual wake · sleep", `${p.wake_label} · ${p.sleep_hours.toFixed(1)} h`);
+  const M = D.mapper;
+  $("limits").innerHTML = kv("Medical status", "Not a medical device") + kv("Body clock", "Heart-rate low (a proxy, not melatonin)") +
+    kv("Sleep check (study data)", "Low inside recorded sleep on 39 of 45 nights") + kv("Tiredness", "Model estimate, not yet checked vs. feelings") +
+    kv("Worn check", "Hours with under 20 heartbeats dropped") + kv("Mapper", `${M.n_cubes} slices · ${Math.round(M.overlap * 100)}% overlap · eps ${M.eps}`);
+}
+
+// ---------- the map: real Mapper graph, KeplerMapper-style --------------------------
+const WHY = { hr: ["Heart rate", "higher", "lower"], rmssd: ["HRV (recovery)", "higher", "lower"], steps: ["Movement", "more", "less"],
+  temp: ["Skin temperature", "warmer", "cooler"], sleep_hours: ["Last night's sleep", "longer", "shorter"],
+  night_hrv: ["Last night's HRV", "higher", "lower"], hours_awake: ["Time since waking", "longer", "shorter"] };
+const G = { nodes: D.nodes.map(n => ({ n, x: n.x * 0.8, y: -n.y * 0.8, vx: 0, vy: 0 })), zoom: 1, drag: null, sel: null,
+            fit: { cx: 0, cy: 0, R: 1.1 }, pan: { x: 0, y: 0 }, panning: null, settled: false };
+const GI = Object.fromEntries(G.nodes.map((g, i) => [g.n.id, i]));
+const GL = D.links.map(([a, b]) => [GI[a], GI[b]]);
+const radius = g => 0.018 + 0.0045 * Math.sqrt(g.n.n_hours);
+function fitView() {
+  const xs = G.nodes.map(g => g.x), ys = G.nodes.map(g => g.y);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  G.fit = { cx, cy, R: Math.max(...G.nodes.map(g => Math.hypot(g.x - cx, g.y - cy))) + 0.15 };
+}
+function tick(alpha) {
+  const N = G.nodes;
+  for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) {
+    const dx = N[j].x - N[i].x, dy = N[j].y - N[i].y, d2 = dx * dx + dy * dy + 1e-4, f = 0.0012 * alpha / d2;
+    N[i].vx -= dx * f; N[i].vy -= dy * f; N[j].vx += dx * f; N[j].vy += dy * f;
+  }
+  for (const [a, b] of GL) { const A = N[a], B = N[b], dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1e-3, f = 0.08 * alpha * (d - 0.13) / d;
+    A.vx += dx * f; A.vy += dy * f; B.vx -= dx * f; B.vy -= dy * f; }
+  for (const g of N) { if (g === G.drag) { g.vx = g.vy = 0; continue; }
+    g.vx = (g.vx - g.x * 0.004 * alpha) * 0.6; g.vy = (g.vy - g.y * 0.004 * alpha) * 0.6; g.x += g.vx; g.y += g.vy; }
+}
+// Which groups match "you, now": the live band's group, or groups near this hour of your body clock
+function hereNodes() {
+  if (cur === LIVE && live?.now?.node && !live.now.asleep && !live.now.probably_asleep) return new Set([GI[live.now.node]]);
+  const p = D.people[cur], h = nowHour();
+  if (riskAt(h, p, planWake(p), planSleep(p)) === null) return new Set();
+  const bc = mod24(h - p.phi), out = new Set();
+  G.nodes.forEach((g, i) => { if (g.n.region !== "workout" && circDiff(g.n.body_clock, bc) < 1) out.add(i); });
+  return out;
+}
+function renderGraph() {
+  const svg = $("graph"), N = G.nodes, z = G.fit.R / G.zoom, here = hereNodes();
+  setViewBox();
+  svg.classList.toggle("has-sel", G.sel != null);
+  let html = "";
+  for (const [a, b] of GL) html += `<line x1="${N[a].x}" y1="${N[a].y}" x2="${N[b].x}" y2="${N[b].y}" stroke="#3a3b3c" stroke-width="${0.004 * z}"/>`;
+  if (G.sel != null) { const g = N[G.sel]; html += `<circle class="halo" cx="${g.x}" cy="${g.y}" r="${radius(g) * 1.15}" fill="${g.n.color}"/>`; }
+  for (const i of here) { const g = N[i]; html += `<circle cx="${g.x}" cy="${g.y}" r="${radius(g) + 0.022}" fill="none" stroke="#fff" stroke-width="${0.006 * z}" opacity=".9"/>`; }
+  N.forEach((g, i) => html += `<circle class="node${G.sel === i ? " sel" : ""}" data-i="${i}" cx="${g.x}" cy="${g.y}" r="${radius(g)}" fill="${g.n.color}"
+      stroke="#101112" stroke-width="${0.004 * z}"/>`);
+  for (const r of D.regions.filter(r => r.key !== "asleep")) {
+    const mine = N.filter(g => g.n.region === r.key); if (!mine.length) continue;
+    const cx = mine.reduce((s, g) => s + g.x, 0) / mine.length, top = Math.min(...mine.map(g => g.y - radius(g))) - 0.05;
+    html += `<text x="${cx}" y="${top}" text-anchor="middle" style="font-size:${0.045 * z}px">${r.label}</text>`;
+  }
+  svg.innerHTML = html;
+}
+function setViewBox() { const { cx, cy, R } = G.fit, z = R / G.zoom; $("graph").setAttribute("viewBox", `${cx + G.pan.x - z} ${cy + G.pan.y - z} ${2 * z} ${2 * z}`); }
+function settle(frames = 160) {
+  let f = 0;
+  const step = () => { tick(1 - f / frames); if (f % 10 === 0 || f === frames - 1) fitView(); renderGraph(); if (++f < frames) requestAnimationFrame(step); };
+  requestAnimationFrame(step); G.settled = true;
+}
+function svgPoint(evt) { const svg = $("graph"), pt = svg.createSVGPoint(); pt.x = evt.clientX; pt.y = evt.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); }
+function defaultInfo() {
+  const p = D.people[cur], h = nowHour(), ph = phaseAt(h, p), asleep = riskAt(h, p, planWake(p), planSleep(p)) === null;
+  $("nodeinfo").innerHTML = `<div><h3>${asleep ? `${nameOf(cur)} is usually asleep at ${hhmmLabel(h)}` : `You are at ${hhmmLabel(h)} (${ph?.label || ""})`}</h3>
+    <p>${asleep ? "Sleeping hours aren't on the map; only waking hours are." : `That's about ${mod24(h - p.phi).toFixed(1)} h after your heart-rate low. The white rings mark the groups from that point of the body clock.`}
+    Tap any dot to see what makes that group of hours different.</p></div><span class="badge">Mapper TDA</span>`;
+}
+function showNode(i) {
+  G.sel = i; renderGraph();
+  const n = G.nodes[i].n, M = D.mapper, p = D.people[cur];
+  const diffs = Object.entries(n.z).filter(([, v]) => Math.abs(v) >= 0.25).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 4)
+    .map(([f, v]) => `<li><b>${WHY[f][0]}</b> ${Math.abs(v) >= 1 ? "much" : Math.abs(v) >= 0.5 ? "clearly" : "slightly"} ${WHY[f][v > 0 ? 1 : 2]} (${v > 0 ? "+" : ""}${v.toFixed(2)} SD)</li>`).join("");
+  $("nodeinfo").innerHTML = `<div><h3><span class="dot" style="background:${n.color}"></span>${REGION[n.region]?.label || ""} · ${n.n_hours} hours from ${n.n_people} ${n.n_people === 1 ? "person" : "people"}</h3>
+    <p>About ${n.body_clock.toFixed(1)} h after the heart-rate low (for ${nameOf(cur)}, around ${clockLabel(p.phi + n.body_clock)}). Compared with each person's own normal:</p>
+    <ul>${diffs || "<li>close to normal on everything</li>"}</ul>
+    <p>Averages: ${Math.round(n.hr)} bpm · HRV ${Math.round(n.rmssd)} ms · ${Math.round(n.steps)} steps/h · up ${n.hours_awake.toFixed(1)} h${n.hr_excess !== undefined ? ` · heart ${sign(n.hr_excess)} bpm vs. the clock` : ""}.</p>
+    <p class="note" style="margin-top:6px">Lens = body clock (cos, sin) · ${M.n_cubes} slices, ${Math.round(M.overlap * 100)}% overlap · DBSCAN eps ${M.eps}, min ${M.min_samples} · ${M.features.join(", ")} z-scored per person · ${M.rows} waking hours.</p></div>
+    <span class="badge">Mapper TDA</span>`;
+}
+(function setupMap() {
+  const svg = $("graph");
+  svg.addEventListener("pointerdown", e => {
+    const i = e.target.dataset?.i; svg.setPointerCapture(e.pointerId);
+    if (i !== undefined) { G.drag = G.nodes[+i]; showNode(+i); return; }
+    G.panning = { sx: e.clientX, sy: e.clientY, px: G.pan.x, py: G.pan.y, moved: false }; svg.classList.add("panning");
+  });
+  svg.addEventListener("pointermove", e => {
+    if (G.drag) { const q = svgPoint(e); G.drag.x = q.x; G.drag.y = q.y; tick(0.3); renderGraph(); return; }
+    if (!G.panning) return;
+    const box = svg.getBoundingClientRect(), unit = (2 * G.fit.R / G.zoom) / Math.min(box.width, box.height);
+    const dx = e.clientX - G.panning.sx, dy = e.clientY - G.panning.sy;
+    if (Math.hypot(dx, dy) > 3) G.panning.moved = true;
+    G.pan.x = G.panning.px - dx * unit; G.pan.y = G.panning.py - dy * unit; setViewBox();
+  });
+  svg.addEventListener("pointerup", () => {
+    if (G.panning && !G.panning.moved && G.sel != null) { G.sel = null; renderGraph(); defaultInfo(); }
+    G.drag = null; G.panning = null; svg.classList.remove("panning");
+  });
+  svg.addEventListener("wheel", e => { e.preventDefault(); G.zoom = Math.min(5, Math.max(0.4, G.zoom * (e.deltaY < 0 ? 1.1 : 0.9))); renderGraph(); }, { passive: false });
+  $("zin").onclick = () => { G.zoom = Math.min(5, G.zoom * 1.25); renderGraph(); };
+  $("zout").onclick = () => { G.zoom = Math.max(0.4, G.zoom / 1.25); renderGraph(); };
+  $("recenter").onclick = () => { G.pan = { x: 0, y: 0 }; G.zoom = 1; G.sel = null; fitView(); renderGraph(); defaultInfo(); };
+  $("locate").onclick = () => {                                   // zoom onto the groups for "you, now"
+    const here = [...hereNodes()]; if (!here.length) return;
+    const cx = here.reduce((s, i) => s + G.nodes[i].x, 0) / here.length, cy = here.reduce((s, i) => s + G.nodes[i].y, 0) / here.length;
+    G.zoom = 2; G.pan = { x: cx - G.fit.cx, y: cy - G.fit.cy }; G.sel = null; renderGraph(); defaultInfo();
+  };
+  $("mapLegend").innerHTML = D.regions.filter(r => r.key !== "asleep").map(r => `<span><span class="dot" style="background:${r.color}"></span>${r.label}</span>`).join("");
+})();
 
 // ---------- live band: live.json is written by sensorbio-mapper/live.py -------------
 function renderLive() {
   const n = live.now || {}, age = live.reading_age_min, fresh = age != null && age <= 30;
   let main;
-  if (n.asleep) main = "Asleep right now";
-  else if (n.hour == null) main = "No awake readings in the last 3 days yet";
-  else if (n.stale_hours >= 2) main = `Last awake reading at ${clockLabel(n.hour)}, probably asleep since`;
-  else if (n.probably_asleep) main = "Probably asleep <span class=\"hint\">(still, heart rate at your sleeping level; the band reports sleep after you wake)</span>";
-  else main = `${REGION[n.region]?.name || "On the map"} <span class="pill ${n.level || "asleep"}">${n.level ? SAY[n.level] : "no score"}</span>`;
-  const bits = [];
-  if (n.hr != null && !n.asleep && !n.probably_asleep) bits.push(`heart rate ${Math.round(n.hr)} bpm`);
-  if (n.steps != null && !n.asleep && !n.probably_asleep) bits.push(`${n.steps} steps this hour`);
-  if (n.hours_awake != null && !n.asleep && !n.probably_asleep) bits.push(`up ${n.hours_awake} h`);
-  bits.push(`low point ${live.phi_label}${live.fit_source === "group" ? " (group estimate until there's a full day of data)" : ""}`);
+  if (n.asleep) main = "asleep right now";
+  else if (n.hour == null) main = "no awake readings yet";
+  else if (n.stale_hours >= 2) main = `last awake reading ${clockLabel(n.hour)}`;
+  else if (n.probably_asleep) main = "probably asleep";
+  else main = `${REGION[n.region]?.label || "on the map"}${n.hr != null ? ` · ${Math.round(n.hr)} bpm` : ""}`;
   $("livecard").style.display = "flex";
-  $("livecard").innerHTML = `<span class="pulse ${fresh ? "" : "stale"}"></span>
-    <div class="grow"><div class="hint">LIVE FROM THE BAND · newest reading ${age != null ? Math.round(age) + " min old" : "unknown"}</div>
-      <div class="big">${main}</div><div class="hint">${bits.join(" · ")}</div></div>
-    <button id="liveshow">${icon("heart")}See my day</button>`;
-  $("liveshow").onclick = () => { $("person").value = LIVE; redraw(); };
+  $("livecard").innerHTML = `<span class="pulse ${fresh ? "" : "stale"}"></span><span>Live from the band: <b style="color:var(--ink);font-weight:600">${main}</b> · ${age != null ? Math.round(age) + " min old" : "age unknown"}${live.fit_source === "group" ? " · group body-clock estimate until a full day of data" : ""}</span>`;
 }
 async function pollLive() {
-  try {
-    const r = await fetch("live.json?t=" + Date.now(), { cache: "no-store" });
-    if (!r.ok) return;
-    live = await r.json();
-  } catch { return; }                                           // no live.json: just the static site
+  try { const r = await fetch("live.json?t=" + Date.now(), { cache: "no-store" }); if (!r.ok) return; live = await r.json(); } catch { return; }
   D.people[LIVE] = { phi: live.phi, phi_label: live.phi_label, baseline: live.baseline, amp: live.amp, d: live.d,
                      wake_hour: live.wake_hour, wake_label: live.wake_label, sleep_hours: live.sleep_hours, hours: [] };
-  if (![...$("person").options].some(o => o.value === LIVE))
-    $("person").options[0].insertAdjacentHTML("afterend", `<option value="${LIVE}">You (live) (low point ${live.phi_label})</option>`);
-  renderLive();
-  redraw();
-  if ($("explore").open) renderGraph();
+  if (!PEOPLE.includes(LIVE)) { PEOPLE.unshift(LIVE); cur = LIVE; drawPeople(); }
+  renderLive(); redraw();
 }
 
-
 // ---------- controls ------------------------------------------------------------
-const option = w => `<option value="${w}">${w} (low point ${D.people[w].phi_label})</option>`;
-$("person").innerHTML = `<option value="all">Everyone</option>` + PEOPLE.map(option).join("");
-$("compare").innerHTML += PEOPLE.map(option).join("");
-$("person").onchange = () => {
-  if (plan && $("person").value !== "all") { plan.person = $("person").value; if (plan.compare === plan.person) plan.compare = null; }
-  redraw();
+let screen = "today";
+function show(s) {
+  screen = s;
+  document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("on", b.dataset.s === s));
+  document.querySelectorAll(".screen").forEach(el => el.classList.toggle("on", el.id === "s-" + s));
+  if (s === "map") { if (!G.settled) settle(); else renderGraph(); if (G.sel == null) defaultInfo(); }
+  if (s === "details") drawDetails();
+  try { history.replaceState(null, "", "#" + s); } catch {}
+}
+document.querySelectorAll("#nav button").forEach(b => b.onclick = () => show(b.dataset.s));
+function drawPeople() {
+  $("people").innerHTML = PEOPLE.map(w => `<button data-w="${w}" class="${w === cur ? "on" : ""}${w === LIVE ? " live" : ""}" title="low point ${D.people[w].phi_label}">${nameOf(w)}</button>`).join("");
+  $("people").querySelectorAll("button").forEach(b => b.onclick = () => {
+    cur = b.dataset.w; if (plan) { plan.person = cur; if (plan.compare === cur) plan.compare = null; }
+    drawPeople(); redraw();
+  });
+  $("compare").innerHTML = `<option value="">Compare with nobody</option>` + PEOPLE.filter(w => w !== cur).map(w => `<option value="${w}" ${plan?.compare === w ? "selected" : ""}>Compare with ${nameOf(w)} (low ${D.people[w].phi_label})</option>`).join("");
+}
+function redraw() {
+  drawToday(); drawPlan();
+  if (screen === "details") drawDetails();
+  if (screen === "map") { renderGraph(); if (G.sel == null) defaultInfo(); }
+}
+$("compare").onchange = () => {
+  if (!plan) plan = { person: cur, compare: null, events: [], wake: null, bed: null, source: "compare" };
+  plan.compare = $("compare").value || null; redraw();
 };
-$("compare").onchange = () => { if (plan) { plan.compare = ($("compare").value && $("compare").value !== plan.person) ? $("compare").value : null; redraw(); } };
 $("go").onclick = () => understandText($("routine").value, "text");
-$("clear").onclick = () => { plan = null; $("routine").value = ""; idleStatus(); redraw(); };
+$("routine").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); understandText($("routine").value, "text"); } });
+$("clear").onclick = () => { plan = null; $("routine").value = ""; $("compare").value = ""; idleStatus(); redraw(); };
 $("example").onclick = () => {                                   // earliest vs latest low point, same plans
-  const byLow = [...PEOPLE].sort((a, b) => D.people[a].phi - D.people[b].phi);
-  $("person").value = byLow[0]; $("compare").value = byLow[byLow.length - 1];
+  const byLow = PEOPLE.filter(w => w !== LIVE).sort((a, b) => D.people[a].phi - D.people[b].phi);
+  cur = byLow[0]; drawPeople(); $("compare").value = byLow[byLow.length - 1];
   $("routine").value = "Wake up at 8, class from 9 to 10:30am, lunch at 12:30, group meeting 2 to 3pm, gym at 5pm, study from 10pm to 12:30am";
-  applyPlan(parseRoutine($("routine").value), "example");          // the example is fixed, no Gemini needed
+  applyPlan(parseRoutine($("routine").value), "example");
 };
 $("ics").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  const events = parseICS(await f.text()).slice(0, 15);
-  e.target.value = "";
-  if (keyStore.get()) {                                            // let Gemini clean up labels and kinds
+  const events = parseICS(await f.text()).slice(0, 15); e.target.value = "";
+  if (keyStore.get()) {
     const list = events.map(ev => `${ev.label}: ${clockLabel(ev.start)} to ${clockLabel(ev.start + ev.dur)}`).join("\n");
     $("routine").value = list;
     return understandText("These are events from my calendar for one day:\n" + list, "calendar");
   }
   applyPlan({ events }, "calendar");
 };
-
-// key panel
 $("keybtn").onclick = () => { const k = $("keypanel"); k.style.display = k.style.display === "block" ? "none" : "block"; $("gkey").value = keyStore.get(); };
 $("savekey").onclick = () => { keyStore.set($("gkey").value.trim()); $("keypanel").style.display = "none"; liveModel = null; idleStatus(); };
 $("forgetkey").onclick = () => { keyStore.set(""); $("gkey").value = ""; liveModel = null; idleStatus(); };
-
-// microphone: Gemini Live when a key is set, the browser's speech recognition otherwise
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recording = false, rec = null;
-function micButton(on) {
-  recording = on;
-  $("mic").classList.toggle("rec", on);
-  $("mic").innerHTML = icon(on ? "stop" : "mic") + `<span>${on ? "Stop" : "Speak"}</span>`;
-}
+function micButton(on) { recording = on; $("mic").classList.toggle("rec", on); $("mic").innerHTML = icon(on ? "stop" : "mic"); }
 $("mic").onclick = async () => {
   if (keyStore.get()) {
-    if (!recording) {
-      micButton(true);
-      try { await startVoice(); }
-      catch (err) { micButton(false); voice.ws?.close(); voice.ws = null; setStatus("err", "alert", "Couldn't start Gemini voice: " + err.message); }
-    } else { micButton(false); await stopVoice(); }
+    if (!recording) { micButton(true);
+      try { await startVoice(); } catch (err) { micButton(false); voice.ws?.close(); voice.ws = null; setStatus("err", "alert", "Couldn't start Gemini voice: " + err.message); } }
+    else { micButton(false); await stopVoice(); }
     return;
   }
   if (!SR) { setStatus("err", "alert", "Voice needs Chrome, Edge or Safari, or a Gemini key."); return; }
@@ -821,147 +884,19 @@ $("mic").onclick = async () => {
   rec.onresult = e => { let s = ""; for (const r of e.results) s += r[0].transcript; $("routine").value = base + s.trim(); };
   rec.onend = () => { rec = null; micButton(false); if ($("routine").value.trim()) understandText($("routine").value, "voice"); };
   rec.onerror = ev => setStatus("err", "alert", `Microphone error: ${ev.error}. Allow microphone access.`);
-  rec.start(); micButton(true); setStatus("busy", "mic", "Listening with your browser's speech recognition. Tap Stop when you're done.");
+  rec.start(); micButton(true); setStatus("busy", "mic", "Listening with your browser's speech recognition. Tap the mic again when you're done.");
 };
 
-// ---------- explorer: the raw Mapper graph, KeplerMapper-style --------------------
-// Force layout from the real links only (no body-clock placement), draggable,
-// zoomable, rotatable. Click a dot for a plain-English breakdown of its z-scores.
-const WHY = {                                   // [what, if higher, if lower]
-  hr: ["Heart rate", "higher", "lower"],
-  rmssd: ["HRV (recovery)", "higher", "lower"],
-  steps: ["Movement", "more", "less"],
-  temp: ["Skin temperature", "warmer", "cooler"],
-  sleep_hours: ["Last night's sleep", "longer", "shorter"],
-  night_hrv: ["Overnight recovery", "better", "worse"],
-  hours_awake: ["Time since waking up", "longer", "shorter"],
-};
-const G = { nodes: D.nodes.map(n => ({ n, x: n.x * 0.8, y: -n.y * 0.8, vx: 0, vy: 0 })), zoom: 1, rot: 0, drag: null, sel: null,
-            fit: { cx: 0, cy: 0, R: 1.1 }, pan: { x: 0, y: 0 }, panning: null };
-function fitView() {                                       // frame all dots, with room for labels
-  const xs = G.nodes.map(g => g.x), ys = G.nodes.map(g => g.y);
-  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-  G.fit = { cx, cy, R: Math.max(...G.nodes.map(g => Math.hypot(g.x - cx, g.y - cy))) + 0.15 };
-}
-const GI = Object.fromEntries(G.nodes.map((g, i) => [g.n.id, i]));
-const GL = D.links.map(([a, b]) => [GI[a], GI[b]]);
-const radius = g => 0.018 + 0.0045 * Math.sqrt(g.n.n_hours);
-
-function tick(alpha) {
-  const N = G.nodes;
-  for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) {   // push apart
-    const dx = N[j].x - N[i].x, dy = N[j].y - N[i].y, d2 = dx * dx + dy * dy + 1e-4, f = 0.0012 * alpha / d2;
-    N[i].vx -= dx * f; N[i].vy -= dy * f; N[j].vx += dx * f; N[j].vy += dy * f;
-  }
-  for (const [a, b] of GL) {                                                     // links pull together
-    const A = N[a], B = N[b], dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 1e-3, f = 0.08 * alpha * (d - 0.13) / d;
-    A.vx += dx * f; A.vy += dy * f; B.vx -= dx * f; B.vy -= dy * f;
-  }
-  for (const g of N) {
-    if (g === G.drag) { g.vx = g.vy = 0; continue; }
-    g.vx = (g.vx - g.x * 0.004 * alpha) * 0.6; g.vy = (g.vy - g.y * 0.004 * alpha) * 0.6;   // gentle pull to centre
-    g.x += g.vx; g.y += g.vy;
-  }
-}
-function renderGraph() {
-  const svg = $("graph"), { cx: fx, cy: fy, R } = G.fit, z = R / G.zoom, rot = `rotate(${G.rot} ${fx} ${fy})`;
-  setViewBox();
-  svg.classList.toggle("has-sel", G.sel != null);
-  const N = G.nodes;
-  let html = `<g transform="${rot}">`;
-  for (const [a, b] of GL) html += `<line x1="${N[a].x}" y1="${N[a].y}" x2="${N[b].x}" y2="${N[b].y}" stroke="#48484a" stroke-width="${0.004 * z}"/>`;
-  if (G.sel != null) {                                          // soft pulsing halo behind the selected dot
-    const g = N[G.sel];
-    html += `<circle class="halo" cx="${g.x}" cy="${g.y}" r="${radius(g) * 1.15}" fill="${g.n.color}"/>`;
-  }
-  N.forEach((g, i) => html += `<circle class="node${G.sel === i ? " sel" : ""}" data-i="${i}" cx="${g.x}" cy="${g.y}" r="${radius(g)}" fill="${g.n.color}"
-      stroke="${G.sel === i ? "#fff" : "#000"}" stroke-width="${(G.sel === i ? 0.006 : 0.003) * z}"/>`);
-  const liveNode = live?.now && !live.now.asleep && !live.now.probably_asleep ? GI[live.now.node] : undefined;   // where the band is now
-  if (liveNode !== undefined) { const g = N[liveNode];
-    html += `<circle cx="${g.x}" cy="${g.y}" r="${radius(g) + 0.03}" fill="none" stroke="#30d158" stroke-width="${0.008 * z}"><title>You, live</title></circle>`; }
-  for (const r of D.regions.filter(r => r.key !== "asleep")) {                   // label each region at its dots' centre
-    const mine = N.filter(g => g.n.region === r.key);
-    if (!mine.length) continue;
-    const cx = mine.reduce((s, g) => s + g.x, 0) / mine.length;
-    const top = Math.min(...mine.map(g => g.y - radius(g))) - 0.05;   // label sits just above its dots
-    html += `<text x="${cx}" y="${top}" text-anchor="middle" transform="rotate(${-G.rot} ${cx} ${top})" style="font-size:${0.05 * z}px">${r.name}</text>`;
-  }
-  svg.innerHTML = html + "</g>";
-}
-function setViewBox() {                                       // panning only moves the camera
-  const { cx, cy, R } = G.fit, z = R / G.zoom;
-  $("graph").setAttribute("viewBox", `${cx + G.pan.x - z} ${cy + G.pan.y - z} ${2 * z} ${2 * z}`);
-}
-function settle(frames = 160) {
-  let f = 0;
-  const step = () => { tick(1 - f / frames); if (f % 10 === 0 || f === frames - 1) fitView(); renderGraph(); if (++f < frames) requestAnimationFrame(step); };
-  requestAnimationFrame(step);
-}
-function svgPoint(evt) {                                     // screen -> graph coordinates (undo rotation)
-  const svg = $("graph"), pt = svg.createSVGPoint();
-  pt.x = evt.clientX; pt.y = evt.clientY;
-  const q = pt.matrixTransform(svg.getScreenCTM().inverse()), a = -G.rot * Math.PI / 180, { cx, cy } = G.fit;
-  const dx = q.x - cx, dy = q.y - cy;
-  return { x: cx + dx * Math.cos(a) - dy * Math.sin(a), y: cy + dx * Math.sin(a) + dy * Math.cos(a) };
-}
-function showNode(i) {
-  G.sel = i; renderGraph();
-  const n = G.nodes[i].n, M = D.mapper;
-  const diffs = Object.entries(n.z).filter(([, v]) => Math.abs(v) >= 0.25).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 4)
-    .map(([f, v]) => `<li>${WHY[f][0]} ${Math.abs(v) >= 1 ? "much" : Math.abs(v) >= 0.5 ? "clearly" : "slightly"} ${WHY[f][v > 0 ? 1 : 2]} <span class="hint">(${v > 0 ? "+" : ""}${v.toFixed(2)} SD)</span></li>`).join("");
-  const who = $("person").value !== "all" ? $("person").value : PEOPLE[0], example = D.people[who];
-  $("nodeinfo").innerHTML = `<h3><span class="dot" style="background:${n.color}"></span>${REGION[n.region]?.name || ""}</h3>
-    <p>About <b>${n.body_clock.toFixed(1)} h after</b> people's low point (for ${who} that's around ${clockLabel(example.phi + n.body_clock)}).
-    <b>${n.n_hours} hours</b> from <b>${n.n_people} ${n.n_people === 1 ? "person" : "people"}</b>.</p>
-    <p>Compared with each person's own normal:</p><ul class="why">${diffs || "<li>close to normal on everything</li>"}</ul>
-    <p class="hint">Averages: heart rate ${Math.round(n.hr)} bpm · HRV ${Math.round(n.rmssd)} ms · ${Math.round(n.steps)} steps/hr ·
-    up for ${n.hours_awake.toFixed(1)} h${n.hr_excess !== undefined ? ` · heart ${sign(n.hr_excess)} bpm vs. what the body clock predicts` : ""}.</p>
-    <p class="hint">Mapper settings: lens = body clock (cos, sin); ${M.n_cubes} slices, ${Math.round(M.overlap * 100)}% overlap;
-    DBSCAN eps ${M.eps}, min ${M.min_samples}; clustered on ${M.features.join(", ")} (z-scored per person); ${M.rows} waking hours.</p>`;
-}
-(function setupExplorer() {
-  const svg = $("graph");
-  svg.addEventListener("pointerdown", e => {
-    const i = e.target.dataset?.i;
-    svg.setPointerCapture(e.pointerId);
-    if (i !== undefined) { G.drag = G.nodes[+i]; showNode(+i); return; }   // a dot: select and drag it
-    G.panning = { sx: e.clientX, sy: e.clientY, px: G.pan.x, py: G.pan.y, moved: false };   // background: pan
-    svg.classList.add("panning");
-  });
-  svg.addEventListener("pointermove", e => {
-    if (G.drag) { const p = svgPoint(e); G.drag.x = p.x; G.drag.y = p.y; tick(0.3); renderGraph(); return; }
-    if (!G.panning) return;
-    const box = svg.getBoundingClientRect(), unit = (2 * G.fit.R / G.zoom) / Math.min(box.width, box.height);
-    const dx = e.clientX - G.panning.sx, dy = e.clientY - G.panning.sy;
-    if (Math.hypot(dx, dy) > 3) G.panning.moved = true;
-    G.pan.x = G.panning.px - dx * unit; G.pan.y = G.panning.py - dy * unit;
-    setViewBox();
-  });
-  svg.addEventListener("pointerup", () => {
-    if (G.panning && !G.panning.moved && G.sel != null) {         // a click on empty space clears the selection
-      G.sel = null; renderGraph(); $("nodeinfo").innerHTML = "Click a dot to see what makes that group of hours different.";
-    }
-    G.drag = null; G.panning = null; svg.classList.remove("panning");
-  });
-  svg.addEventListener("wheel", e => { e.preventDefault(); G.zoom = Math.min(5, Math.max(0.4, G.zoom * (e.deltaY < 0 ? 1.1 : 0.9))); renderGraph(); }, { passive: false });
-  $("recenter").onclick = () => { G.pan = { x: 0, y: 0 }; G.zoom = 1; fitView(); renderGraph(); };
-  $("relayout").onclick = () => { G.nodes.forEach(g => { g.x += (Math.random() - .5) * .3; g.y += (Math.random() - .5) * .3; }); settle(); };
-  $("explore").addEventListener("toggle", () => { if ($("explore").open) settle(); });
-})();
-
-// ---------- public / sample builds ---------------------------------------------------
-if (D.sample || D.public) {
-  $("banner").style.display = "block";
-  $("banner").textContent = D.sample
-    ? "Sample data: these participants are made up so the app can be shown publicly. Same code as the real analysis."
-    : `Shareable version: real Sensor Bio data from ${PEOPLE.length} participants (aliased). Hour-by-hour readings are left out.`;
-}
+// ---------- start --------------------------------------------------------------------
+$("banner").textContent = D.sample ? "Sample data: these people are made up so the app can be shown publicly. Same code as the real analysis."
+  : D.public ? `Real Sensor Bio data from ${PEOPLE.length} participants (aliased); hour-by-hour readings left out.` : "";
+drawPeople();
 idleStatus();
 redraw();
+show(["today", "plan", "map", "details"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "today");
 pollLive();
 setInterval(pollLive, 60000);
-setInterval(drawRing, 60000);              // keep the now-hand moving
-window.addEventListener("resize", () => drawDay());
+setInterval(() => { if (screen === "today") drawToday(); }, 60000);
 </script>
 </body>
 </html>
