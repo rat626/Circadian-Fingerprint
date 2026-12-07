@@ -418,27 +418,79 @@ function parseRoutine(text) {
 }
 
 // ---------- calendar (.ics) ---------------------------------------------------
+// A calendar export holds every event ever, so we pick ONE day: today, or the next day
+// (within two weeks) that has timed events. Repeating events (RRULE) are expanded;
+// all-day and cancelled events are skipped. Times are read as local wall-clock time.
+const ymd = d => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+const dayStart = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const daysBetween = (a, b) => Math.round((dayStart(b) - dayStart(a)) / 864e5);
+function icsDate(key, v) {
+  const m = v.match(/(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z?))?/);
+  if (!m) return null;
+  if (!m[4]) return { date: new Date(+m[1], m[2] - 1, +m[3]), allDay: true };
+  const d = m[7] ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5])) : new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]);
+  return { date: d, allDay: false };
+}
 function parseICS(text) {
-  const lines = text.replace(/\r?\n[ \t]/g, "").split(/\r?\n/), events = []; let c = null;
-  const toDate = (key, v) => {
-    if (/VALUE=DATE/.test(key) && !v.includes("T")) return null;
-    const m = v.match(/(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)/);
-    if (!m) return null;
-    return m[7] ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5])) : new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]);
-  };
+  const lines = text.replace(/\r?\n[ \t]/g, "").split(/\r?\n/), out = []; let c = null;
   for (const line of lines) {
-    if (line === "BEGIN:VEVENT") c = {};
-    else if (line === "END:VEVENT" && c) { if (c.start) events.push(c); c = null; }
+    if (line === "BEGIN:VEVENT") c = { exdates: new Set() };
+    else if (line === "END:VEVENT" && c) { if (c.start && !c.allDay && c.status !== "CANCELLED") out.push(c); c = null; }
     else if (c && line.includes(":")) {
-      const i = line.indexOf(":"), key = line.slice(0, i), v = line.slice(i + 1);
-      if (key.startsWith("DTSTART")) c.start = toDate(key, v);
-      else if (key.startsWith("DTEND")) c.end = toDate(key, v);
-      else if (key.startsWith("SUMMARY")) c.label = v.replace(/\\,/g, ",");
+      const i = line.indexOf(":"), key = line.slice(0, i).toUpperCase(), v = line.slice(i + 1);
+      if (key.startsWith("DTSTART")) { const d = icsDate(key, v); if (d) { c.start = d.date; c.allDay = d.allDay; } }
+      else if (key.startsWith("DTEND")) { const d = icsDate(key, v); if (d) c.end = d.date; }
+      else if (key.startsWith("SUMMARY")) c.label = v.replace(/\\,/g, ",").replace(/\;/g, ";").trim();
+      else if (key.startsWith("RRULE")) c.rrule = Object.fromEntries(v.split(";").map(kv => kv.split("=")));
+      else if (key.startsWith("EXDATE")) v.split(",").forEach(x => { const d = icsDate(key, x); if (d) c.exdates.add(ymd(d.date)); });
+      else if (key.startsWith("RECURRENCE-ID")) { const d = icsDate(key, v); if (d) c.recurrenceOf = ymd(d.date); }
+      else if (key === "UID") c.uid = v;
+      else if (key === "STATUS") c.status = v.trim().toUpperCase();
     }
   }
-  return events.filter(e => e.start).map(e => ({
-    label: e.label || "Event", start: e.start.getHours() + e.start.getMinutes() / 60,
-    dur: e.end ? Math.max(0.25, (e.end - e.start) / 3.6e6) : 1 }));
+  // a moved/edited single occurrence replaces that date of its repeating series
+  const moved = new Set(out.filter(e => e.recurrenceOf && e.uid).map(e => e.uid + "|" + e.recurrenceOf));
+  out.forEach(e => { if (e.rrule && e.uid) for (const k of moved) if (k.startsWith(e.uid + "|")) e.exdates.add(k.split("|")[1]); });
+  return out;
+}
+const WD = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+function occursOn(e, day) {
+  const first = dayStart(e.start), diff = daysBetween(first, day);
+  if (diff < 0) return false;
+  if (e.exdates.has(ymd(day))) return false;
+  const r = e.rrule;
+  if (!r) return diff === 0;
+  if (r.UNTIL) { const u = icsDate("UNTIL", r.UNTIL); if (u && dayStart(u.date) < dayStart(day)) return false; }
+  const n = +(r.INTERVAL || 1), freq = r.FREQ;
+  const byday = r.BYDAY ? r.BYDAY.split(",").map(x => x.slice(-2)) : [WD[first.getDay()]];
+  const match = d => {
+    const dd = daysBetween(first, d);
+    if (freq === "DAILY") return dd % n === 0;
+    if (freq === "WEEKLY") { const monday = x => { const y = dayStart(x); y.setDate(y.getDate() - ((y.getDay() + 6) % 7)); return y; };
+      return byday.includes(WD[d.getDay()]) && Math.round(daysBetween(monday(first), monday(d)) / 7) % n === 0; }
+    if (freq === "MONTHLY") return d.getDate() === first.getDate() && ((d.getFullYear() - first.getFullYear()) * 12 + d.getMonth() - first.getMonth()) % n === 0;
+    if (freq === "YEARLY") return d.getDate() === first.getDate() && d.getMonth() === first.getMonth() && (d.getFullYear() - first.getFullYear()) % n === 0;
+    return diff === 0;
+  };
+  if (!match(day)) return false;
+  if (r.COUNT) {                                                  // count occurrences up to this day
+    let k = 0; const d = new Date(first);
+    for (let i = 0; i <= diff; i++) { if (match(d) && !e.exdates.has(ymd(d))) k++; d.setDate(d.getDate() + 1); }
+    return k <= +r.COUNT;
+  }
+  return true;
+}
+function calendarDay(all) {
+  const today = dayStart(new Date());
+  for (let i = 0; i < 14; i++) {
+    const day = new Date(today); day.setDate(today.getDate() + i);
+    const evs = all.filter(e => occursOn(e, day)).map(e => {
+      const dur = e.end ? Math.max(0.25, (e.end - e.start) / 3.6e6) : 1;
+      return { label: e.label || "Event", start: e.start.getHours() + e.start.getMinutes() / 60, dur: Math.min(dur, 16) };
+    }).sort((a, b) => a.start - b.start);
+    if (evs.length) return { day, offset: i, events: evs.slice(0, 20) };
+  }
+  return null;
 }
 
 // ---------- Gemini Live API (voice, text and calendar -> one structured plan) -------
@@ -632,10 +684,10 @@ function drawToday() {
 // ---------- plan ---------------------------------------------------------------
 function drawPlan() {
   const p = D.people[cur], wake = planWake(p), sleep = planSleep(p), bed = mod24(wake - sleep);
-  const now = nowHour(), awakeNow = riskAt(now, p, wake, sleep) !== null;
+  const now = nowHour(), awakeNow = !plan?.otherDay && riskAt(now, p, wake, sleep) !== null;
   const startRow = awakeNow ? Math.floor(now) : Math.floor(wake);
   const rows = [];
-  for (let k = 0; k < 24; k++) { const H = mod24(startRow + k); if (riskAt(H + 0.5, p, wake, sleep) === null && riskAt(H, p, wake, sleep) === null) break; rows.push(H); }
+  for (let k = 0; k < 24; k++) { const H = mod24(startRow + k); if ([0, 0.5, 0.99].every(o => riskAt(H + o, p, wake, sleep) === null)) { if (k === 0) continue; break; } rows.push(H); }
   const other = plan?.compare && plan.compare !== cur ? plan.compare : null;
   const card = ev => {
     const r = eventRisk(ev.start, ev.dur, p, wake, sleep), lv = level(r);
@@ -664,7 +716,7 @@ function drawPlan() {
   if (earlier.length) html += `<p class="group-h">Earlier today</p><div style="opacity:.55;display:grid;gap:7px">` + earlier.map(card).join("") + `</div>`;
   $("cal").innerHTML = html;
   $("evCount").textContent = `${evs.length} plan${evs.length === 1 ? "" : "s"}`;
-  $("planSub").textContent = awakeNow ? `Showing ${nameOf(cur)}'s body-clock day from ${hhmmLabel(Math.floor(now))} onward` : `${nameOf(cur)} is usually asleep now, so this starts at wake-up (${clockLabel(wake)})`;
+  $("planSub").textContent = plan?.otherDay ? `${nameOf(cur)}'s body-clock day for ${plan.otherDay}, from wake-up (${clockLabel(wake)})` : awakeNow ? `Showing ${nameOf(cur)}'s body-clock day from ${hhmmLabel(Math.floor(now))} onward` : `${nameOf(cur)} is usually asleep now, so this starts at wake-up (${clockLabel(wake)})`;
   $("calSub").textContent = `Hour by hour until bedtime (${clockLabel(bed)})${plan?.wake != null ? `, waking at ${clockLabel(plan.wake)}` : ""}` + (other ? ` · compared with ${nameOf(other)}` : "");
 }
 
@@ -879,13 +931,17 @@ $("example").onclick = () => {                                   // earliest vs 
 };
 async function onCalendarFile(e) {
   const f = e.target.files[0]; if (!f) return;
-  const events = parseICS(await f.text()).slice(0, 15); e.target.value = "";
-  if (keyStore.get()) {
-    const list = events.map(ev => `${ev.label}: ${clockLabel(ev.start)} to ${clockLabel(ev.start + ev.dur)}`).join("\n");
-    $("routine").value = list;
-    return understandText("These are events from my calendar for one day:\n" + list, "calendar");
-  }
-  applyPlan({ events }, "calendar");
+  e.target.value = "";
+  let all;
+  try { all = parseICS(await f.text()); } catch (err) { setStatus("err", "alert", "Couldn't read that file. Is it an .ics calendar export?"); return; }
+  const pick = calendarDay(all);
+  if (!pick) { setStatus("err", "alert", `Found ${all.length} timed events, but none today or in the next two weeks. All-day events are skipped.`); return; }
+  const when = pick.offset === 0 ? "today" : pick.offset === 1 ? "tomorrow" : pick.day.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+  $("routine").value = pick.events.map(ev => `${ev.label} ${clockLabel(ev.start)}-${clockLabel(ev.start + ev.dur)}`).join(", ");
+  applyPlan({ events: pick.events }, "calendar", true);
+  plan.otherDay = pick.offset === 0 ? null : when;
+  setStatus("on", "calendar", `Loaded ${pick.events.length} event${pick.events.length === 1 ? "" : "s"} for ${when} from your calendar (${all.length} timed events in the file).`);
+  redraw();
 }
 $("ics").onchange = onCalendarFile;
 $("ics2").onchange = onCalendarFile;
