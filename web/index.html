@@ -112,6 +112,7 @@
   .ev .s { font-size:12px; color:var(--muted); }
   .chips { display:flex; gap:6px; flex-wrap:wrap; }
   .chip { font-size:11.5px; border:1px solid currentColor; border-radius:999px; padding:2px 9px; white-space:nowrap; }
+  .howto summary { list-style:none; cursor:pointer; } .howto summary::-webkit-details-marker { display:none; }
   .group-h { font-size:12px; color:var(--muted); margin:14px 0 6px; }
   .note { font-size:12px; color:var(--muted-dim); line-height:1.55; }
 
@@ -137,7 +138,10 @@
   #nodeinfo h3 { font-size:15px; font-weight:600; color:var(--ink-bright); }
   #nodeinfo p, #nodeinfo li { font-size:13px; color:var(--muted); line-height:1.55; }
   #nodeinfo ul { padding-left:18px; margin:4px 0; }
-  #nodeinfo li b { color:var(--ink); font-weight:600; }
+  #nodeinfo li { font-size:14px; }
+  #nodeinfo li b { color:var(--ink-bright); font-weight:600; }
+  #nodeinfo .sd { font-size:12px; color:var(--muted-dim); }
+  #nodeinfo p.fine { font-size:11.5px; color:var(--muted-dim); line-height:1.5; margin-top:6px; }
 
   /* details */
   .kv { display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-top:1px solid var(--border); font-size:13.5px; }
@@ -216,6 +220,17 @@
         <div class="row"><button class="pill-btn primary" id="savekey">Save</button><button class="pill-btn" id="forgetkey">Remove</button></div>
       </div>
       <div id="status"></div>
+      <div class="card" id="calCard">
+        <b style="font-weight:600;color:var(--ink-bright)">Add your calendar</b>
+        <p class="sub" style="margin:2px 0 12px">Your events get stacked onto your body-clock hours below. The file stays in this browser.</p>
+        <div class="row">
+          <label class="pill-btn primary" style="cursor:pointer"><span data-icon="calendar"></span>Upload calendar (.ics)<input type="file" id="ics2" accept=".ics,text/calendar" style="display:none"></label>
+          <details class="howto"><summary class="pill-btn">How to get it from Google Calendar</summary>
+            <ol class="note" style="margin:10px 0 0 18px"><li>Open Google Calendar on a computer, then Settings.</li>
+              <li>Under "Import &amp; export", choose Export. You get a .zip with one .ics file per calendar.</li>
+              <li>Unzip it and upload the calendar you want. Apple Calendar: File, then Export.</li></ol></details>
+        </div>
+      </div>
       <div class="card">
         <div class="head" style="margin-bottom:10px"><div><b style="font-weight:600;color:var(--ink-bright)">Your day</b><p class="sub" id="calSub"></p></div><span class="badge" id="evCount">0 plans</span></div>
         <div id="cal"></div>
@@ -760,12 +775,12 @@ function showNode(i) {
   G.sel = i; renderGraph();
   const n = G.nodes[i].n, M = D.mapper, p = D.people[cur];
   const diffs = Object.entries(n.z).filter(([, v]) => Math.abs(v) >= 0.25).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 4)
-    .map(([f, v]) => `<li><b>${WHY[f][0]}</b> ${Math.abs(v) >= 1 ? "much" : Math.abs(v) >= 0.5 ? "clearly" : "slightly"} ${WHY[f][v > 0 ? 1 : 2]} (${v > 0 ? "+" : ""}${v.toFixed(2)} SD)</li>`).join("");
+    .map(([f, v]) => `<li><b>${WHY[f][0]} ${Math.abs(v) >= 1 ? "much" : Math.abs(v) >= 0.5 ? "clearly" : "slightly"} ${WHY[f][v > 0 ? 1 : 2]}</b> <span class="sd">(${v > 0 ? "+" : ""}${v.toFixed(2)} SD)</span></li>`).join("");
   $("nodeinfo").innerHTML = `<div><h3><span class="dot" style="background:${n.color}"></span>${REGION[n.region]?.label || ""} · ${n.n_hours} hours from ${n.n_people} ${n.n_people === 1 ? "person" : "people"}</h3>
     <p>About ${n.body_clock.toFixed(1)} h after the heart-rate low (for ${nameOf(cur)}, around ${clockLabel(p.phi + n.body_clock)}). Compared with each person's own normal:</p>
     <ul>${diffs || "<li>close to normal on everything</li>"}</ul>
-    <p>Averages: ${Math.round(n.hr)} bpm · HRV ${Math.round(n.rmssd)} ms · ${Math.round(n.steps)} steps/h · up ${n.hours_awake.toFixed(1)} h${n.hr_excess !== undefined ? ` · heart ${sign(n.hr_excess)} bpm vs. the clock` : ""}.</p>
-    <p class="note" style="margin-top:6px">Lens = body clock (cos, sin) · ${M.n_cubes} slices, ${Math.round(M.overlap * 100)}% overlap · DBSCAN eps ${M.eps}, min ${M.min_samples} · ${M.features.join(", ")} z-scored per person · ${M.rows} waking hours.</p></div>
+    <p class="fine">Averages: ${Math.round(n.hr)} bpm · HRV ${Math.round(n.rmssd)} ms · ${Math.round(n.steps)} steps/h · up ${n.hours_awake.toFixed(1)} h${n.hr_excess !== undefined ? ` · heart ${sign(n.hr_excess)} bpm vs. the clock` : ""}.</p>
+    <p class="fine">Lens = body clock (cos, sin) · ${M.n_cubes} slices, ${Math.round(M.overlap * 100)}% overlap · DBSCAN eps ${M.eps}, min ${M.min_samples} · ${M.features.join(", ")} z-scored per person · ${M.rows} waking hours.</p></div>
     <span class="badge">Mapper TDA</span>`;
 }
 (function setupMap() {
@@ -856,7 +871,7 @@ $("example").onclick = () => {                                   // earliest vs 
   $("routine").value = "Wake up at 8, class from 9 to 10:30am, lunch at 12:30, group meeting 2 to 3pm, gym at 5pm, study from 10pm to 12:30am";
   applyPlan(parseRoutine($("routine").value), "example");
 };
-$("ics").onchange = async e => {
+async function onCalendarFile(e) {
   const f = e.target.files[0]; if (!f) return;
   const events = parseICS(await f.text()).slice(0, 15); e.target.value = "";
   if (keyStore.get()) {
@@ -865,7 +880,9 @@ $("ics").onchange = async e => {
     return understandText("These are events from my calendar for one day:\n" + list, "calendar");
   }
   applyPlan({ events }, "calendar");
-};
+}
+$("ics").onchange = onCalendarFile;
+$("ics2").onchange = onCalendarFile;
 $("keybtn").onclick = () => { const k = $("keypanel"); k.style.display = k.style.display === "block" ? "none" : "block"; $("gkey").value = keyStore.get(); };
 $("savekey").onclick = () => { keyStore.set($("gkey").value.trim()); $("keypanel").style.display = "none"; liveModel = null; idleStatus(); };
 $("forgetkey").onclick = () => { keyStore.set(""); $("gkey").value = ""; liveModel = null; idleStatus(); };
