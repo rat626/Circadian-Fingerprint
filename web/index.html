@@ -685,14 +685,19 @@ function drawDetails() {
   const other = plan?.compare && plan.compare !== cur ? D.people[plan.compare] : null;
   if (other) { const oy = t.map(h => hrCurve(other, h)); lo = Math.min(lo, ...oy); hi = Math.max(hi, ...oy);
     traces.push({ x: t, y: oy, mode: "lines", line: { color: "#d7ae32", width: 2, dash: "dot" }, hovertemplate: `${nameOf(plan.compare)}: %{y:.0f} bpm<extra></extra>` }); }
-  const pad = Math.max(4, (hi - lo) * 0.12);
+  const pad = Math.max(4, (hi - lo) * 0.12), yLow = p.baseline - p.amp, top = hi + pad * 1.6;
   const ax = { gridcolor: "#1e1f20", zeroline: false, linecolor: "#222324", tickfont: { color: "#777", size: 11 } };
   Plotly.react("clock", traces, { template: TPL, margin: { l: 36, r: 8, t: 10, b: 28 }, showlegend: false,
     xaxis: { ...ax, range: [0, 24], tickvals: [0, 6, 12, 18, 24], ticktext: ["00:00", "06:00", "12:00", "18:00", "24:00"] },
-    yaxis: { ...ax, range: [lo - pad, hi + pad] } }, { displayModeBar: false, responsive: true });
+    yaxis: { ...ax, range: [lo - pad, top] },
+    // the heart-rate low: a dashed line through the whole chart plus a label, so it can't be missed
+    shapes: [{ type: "line", x0: p.phi, x1: p.phi, y0: lo - pad, y1: top, line: { color: "#ffffff", width: 1.2, dash: "dot" }, opacity: 0.55 }],
+    annotations: [{ x: p.phi, y: top, yanchor: "top", xanchor: p.phi > 20 ? "right" : "left", xshift: p.phi > 20 ? -6 : 6, showarrow: false,
+                    text: `HR low · ${p.phi_label} · ${Math.round(yLow)} bpm`, font: { color: "#fff", size: 12 } }] },
+    { displayModeBar: false, responsive: true });
   $("phiBadge").textContent = `φ ≈ ${p.phi_label}`;
   $("clockNote").textContent = (aw.length || sl.length ? "Dots are measured hours (grey awake, teal asleep); spikes above the chart are workouts. " : "") +
-    (other ? `Dotted gold: ${nameOf(plan.compare)} (low ${other.phi_label}). ` : "") + "White ring: the fitted low.";
+    (other ? `Dotted gold: ${nameOf(plan.compare)} (low ${other.phi_label}). ` : "") + "The dotted line and white ring mark your heart-rate low: the bottom of the fitted daily wave, used as your body-clock anchor.";
   const days = new Set((p.hours || []).map(x => x.date)).size, onMap = (p.hours || []).filter(x => x.node).length;
   const kv = (k, v) => `<div class="kv"><span>${k}</span><span>${v}</span></div>`;
   const wt = S.worn_temp_c ?? 28, wf = Math.round((S.min_worn_frac ?? 0.75) * 100);
