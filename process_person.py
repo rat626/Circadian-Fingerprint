@@ -84,17 +84,18 @@ def process_person(participant_dir, person_id=None):
 
         temp = signal.dropna(subset=[TEMP_COL])
         if not temp.empty:
-            physiology = add_temp_and_wear(
-                physiology, temp, TEMP_COL, cutoff=28, min_worn=0.75
-            )
+            physiology = add_temp_and_wear(physiology, temp, TEMP_COL)
 
         physiology = physiology.reset_index()
         physiology = physiology.rename(columns={"index": "timestamp"})
-        physiology = physiology[physiology["n_pairs"] >= 20]
-        if "temp" not in physiology.columns:
-            physiology["temp"] = pd.NA
+        # Too few heartbeats for a trustworthy hour: keep the row, drop the values
+        few = physiology["n_pairs"] < 20
+        physiology.loc[few, ["hr", "rmssd"]] = float("nan")
+        for col in ("temp", "worn", "worn_frac"):
+            if col not in physiology.columns:
+                physiology[col] = pd.NA
         hourly = hourly.merge(
-            physiology[["timestamp", "hr", "rmssd", "n_pairs", "temp"]],
+            physiology[["timestamp", "hr", "rmssd", "n_pairs", "temp", "worn", "worn_frac"]],
             on="timestamp",
             how="left",
         )
@@ -103,6 +104,8 @@ def process_person(participant_dir, person_id=None):
         hourly["rmssd"] = pd.NA
         hourly["n_pairs"] = pd.NA
         hourly["temp"] = pd.NA
+        hourly["worn"] = pd.NA
+        hourly["worn_frac"] = pd.NA
 
     sleep = load_sleep_metrics(participant_dir)
     if not sleep.empty:

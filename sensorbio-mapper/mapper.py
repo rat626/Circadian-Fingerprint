@@ -161,6 +161,9 @@ def prepare(df):
     print(f"Rows before prepare filters: {len(df)}")
     df = df.loc[~df["asleep"]].copy()
     print(f"After excluding asleep hours: {len(df)}")
+    if "worn" in df.columns:                                  # skin-temperature wear check
+        df = df.loc[df["worn"].astype("boolean").fillna(True)].copy()
+        print(f"After excluding off-wrist hours: {len(df)}")
     df = df.loc[df["hr"] < 150].copy()
     print(f"After requiring hr < 150: {len(df)}")
     df = df.loc[df["n_pairs"] >= 20].copy()

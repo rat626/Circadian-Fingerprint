@@ -45,16 +45,21 @@ def make(seed=0, days=6):
             steps = 0 if asleep else max(0, rng.gamma(2, 250) + (2500 if rng.random() < 0.05 else 0))
             hr = base_hr - 9 * np.cos(2 * np.pi * (clock - phi) / 24) + 0.004 * steps + rng.normal(0, 3)
             rmssd = max(8, 55 + (15 if asleep else 0) - 0.15 * (hr - base_hr) * 3 + rng.normal(0, 8))
+            # ~3% of awake hours the band is off the wrist (charging, shower):
+            # skin temp falls to room temperature and there's no heart signal
+            off_wrist = (not asleep) and rng.random() < 0.03
             rows.append({
                 "person": person,
                 "date": ts.normalize(),
                 "hour": ts.hour,
                 "timestamp": ts,
                 "steps": round(steps),
-                "hr": round(hr, 1),
-                "rmssd": round(rmssd, 1),
-                "n_pairs": int(rng.integers(25, 900)),
-                "temp": round(33.5 + (1.0 if asleep else 0) + rng.normal(0, 0.6), 2),
+                "hr": np.nan if off_wrist else round(hr, 1),
+                "rmssd": np.nan if off_wrist else round(rmssd, 1),
+                "n_pairs": int(rng.integers(0, 15)) if off_wrist else int(rng.integers(25, 900)),
+                "temp": np.nan if off_wrist else round(33.5 + (1.0 if asleep else 0) + rng.normal(0, 0.6), 2),
+                "worn": not off_wrist,
+                "worn_frac": round(rng.uniform(0, 0.3), 2) if off_wrist else 1.0,
                 "sleep_hours": round(last_sleep, 2) if last_sleep else np.nan,
                 "night_hrv": round(rng.normal(60, 10), 1),
                 "hours_awake": np.nan if asleep or last_wake is None

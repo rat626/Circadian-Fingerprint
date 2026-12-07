@@ -111,3 +111,29 @@ def test_website_export_full_and_public(table, tmp_path):
     assert public["public"] and public["sample"]
     page = write_site(public, tmp_path / "site")
     assert (page.parent / "data.js").exists() and page.exists()
+
+
+def test_wear_check_from_skin_temperature():
+    from get_hourly_metrics import add_temp_and_wear
+    idx = pd.date_range("2026-11-30 09:00", periods=3, freq="h", tz="America/Chicago")
+    hourly = pd.DataFrame({"hr": [70.0, 72.0, 74.0], "rmssd": [50.0, 48.0, 46.0], "n_pairs": [600, 600, 600]}, index=idx)
+    # hour 1: on the wrist; hour 2: off (room temperature); hour 3: half on, half off
+    stamps = pd.date_range("2026-11-30 09:00", periods=180, freq="min", tz="America/Chicago")
+    temps = [33.0] * 60 + [24.0] * 60 + [33.0] * 30 + [24.0] * 30
+    temp = pd.DataFrame({"timestamp": stamps, "t": temps})
+    out = add_temp_and_wear(hourly, temp, "t")
+    assert out["worn"].tolist() == [True, False, False]
+    assert out["worn_frac"].round(2).tolist() == [1.0, 0.0, 0.5]
+    assert out["hr"].isna().tolist() == [False, True, True]          # off-wrist hours lose their values
+    assert out["temp"].iloc[0] == pytest.approx(33.0)
+
+
+def test_off_wrist_hours_never_reach_the_mapper():
+    from mapper import prepare
+    hourly = make(seed=1)
+    fits = fit_all(hourly)
+    hourly = add_body_clock(hourly, fits)
+    assert (~hourly["worn"]).sum() > 0                               # the sample has some off-wrist hours
+    with __import__("contextlib").redirect_stdout(__import__("io").StringIO()):
+        prepared = prepare(hourly)
+    assert prepared["worn"].all()

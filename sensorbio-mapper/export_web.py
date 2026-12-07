@@ -22,6 +22,7 @@ import pandas as pd
 
 from circadian import phi_to_clock
 from fatigue import CIRCADIAN_WEIGHT, CRITICAL_WAKE_HOURS, RISK_THRESHOLD, SLEEP_NEED_HOURS
+from get_hourly_metrics import MIN_WORN_FRAC, WORN_TEMP_C
 from mapper import EPS, FEATURES, MIN_SAMPLES, N_CUBES, OVERLAP, zscore_per_person
 from planner import person_profile
 
@@ -202,6 +203,11 @@ def build_web_data(hourly, fits, prepared, graph, node_summary, public=False, sa
                 "risk": None if pd.isna(r.get("fatigue_risk")) else round(float(r["fatigue_risk"]), 2),
                 "node": prepared_key.get((person, r["timestamp"].isoformat())),
             })
+        wear = None
+        if "worn" in rows.columns and rows["worn"].notna().any():
+            checked = rows["worn"].notna()
+            worn = rows.loc[checked, "worn"].astype(bool)
+            wear = {"checked": int(checked.sum()), "worn": int(worn.sum()), "off": int((~worn).sum())}
         people[person] = {
             "phi": round(float(fit["phi"]), 3),
             "phi_label": phi_to_clock(fit["phi"]),
@@ -211,6 +217,7 @@ def build_web_data(hourly, fits, prepared, graph, node_summary, public=False, sa
             "wake_hour": round(profile["wake_hour"], 2),
             "wake_label": phi_to_clock(profile["wake_hour"]),
             "sleep_hours": round(profile["sleep_hours"], 2),
+            "wear": wear,                          # counts only, so it's safe in the public build
             "hours": [] if public else hours,
         }
 
@@ -222,7 +229,8 @@ def build_web_data(hourly, fits, prepared, graph, node_summary, public=False, sa
         "public": public,
         "sample": sample,
         "settings": {"critical_wake": CRITICAL_WAKE_HOURS, "sleep_need": SLEEP_NEED_HOURS,
-                     "circadian_weight": CIRCADIAN_WEIGHT, "risk_threshold": RISK_THRESHOLD},
+                     "circadian_weight": CIRCADIAN_WEIGHT, "risk_threshold": RISK_THRESHOLD,
+                     "worn_temp_c": WORN_TEMP_C, "min_worn_frac": MIN_WORN_FRAC},
         "twilight": [_hex(TWILIGHT(i / 24)) for i in range(25)],
         "nodes": nodes,
         "links": links,

@@ -680,14 +680,16 @@ function drawDetails() {
     (other ? `Dotted gold: ${nameOf(plan.compare)} (low ${other.phi_label}). ` : "") + "White ring: the fitted low.";
   const days = new Set((p.hours || []).map(x => x.date)).size, onMap = (p.hours || []).filter(x => x.node).length;
   const kv = (k, v) => `<div class="kv"><span>${k}</span><span>${v}</span></div>`;
+  const wt = S.worn_temp_c ?? 28, wf = Math.round((S.min_worn_frac ?? 0.75) * 100);
   $("quality").innerHTML =
+    (p.wear ? kv(`Band worn (skin temp above ${wt} °C)`, `${p.wear.worn} / ${p.wear.checked} hours`) + kv("Off-wrist hours hidden", p.wear.off) : "") +
     (p.hours?.length ? kv("Hours of data", `${p.hours.length} over ${days} days`) + kv("Awake hours on the map", onMap) : kv("Hour-by-hour data", "left out of the public build")) +
     kv("Fitted baseline HR", `${p.baseline.toFixed(0)} bpm`) + kv("Fitted amplitude", `±${p.amp.toFixed(1)} bpm`) +
     kv("Steps effect", `${sign(p.d * 1000)} bpm per 1,000 steps`) + kv("Usual wake · sleep", `${p.wake_label} · ${p.sleep_hours.toFixed(1)} h`);
   const M = D.mapper;
   $("limits").innerHTML = kv("Medical status", "Not a medical device") + kv("Body clock", "Heart-rate low (a proxy, not melatonin)") +
     kv("Sleep check (study data)", "Low inside recorded sleep on 39 of 45 nights") + kv("Tiredness", "Model estimate, not yet checked vs. feelings") +
-    kv("Worn check", "Hours with under 20 heartbeats dropped") + kv("Mapper", `${M.n_cubes} slices · ${Math.round(M.overlap * 100)}% overlap · eps ${M.eps}`);
+    kv("Skin temperature", `Worn check (above ${wt} °C for ${wf}% of an hour) and one Mapper feature`) + kv("Mapper", `${M.n_cubes} slices · ${Math.round(M.overlap * 100)}% overlap · eps ${M.eps}`);
 }
 
 // ---------- the map: real Mapper graph, KeplerMapper-style --------------------------

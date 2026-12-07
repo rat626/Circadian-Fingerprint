@@ -79,19 +79,30 @@ def add_activity(hourly, imu):
     return hourly.join(to_hourly(imu, "enmo", "activity"))
 
 
-#use skin temperature on wrist as a filter
+# Wear detection from wrist skin temperature.
+# On the wrist the band reads ~30-35 C; off the wrist it falls toward room temperature.
+WORN_TEMP_C = 28.0      # a reading counts as "on the wrist" above this (sits in the histogram gap)
+MIN_WORN_FRAC = 0.75    # an hour counts as worn when at least this share of its readings are
 
-def add_temp_and_wear(hourly, temp, temp_col, cutoff=28, min_worn=0.75):
-    """Keep hours the band was worn, and add hourly skin temperature (worn readings only)."""
+
+def add_temp_and_wear(hourly, temp, temp_col, cutoff=WORN_TEMP_C, min_worn=MIN_WORN_FRAC):
+    """Mark which hours the band was worn, and add hourly skin temperature.
+
+    Adds `worn_frac` (share of the hour's temperature readings above `cutoff`) and
+    `worn` (worn_frac >= min_worn; False when the hour has no temperature readings).
+    Off-wrist hours keep their row so they can be counted, but their hr, rmssd and
+    temp are blanked, so nothing downstream (fit, fatigue, Mapper) uses them.
+    """
     temp = temp.copy()
-
-    # Per reading: on the wrist? (cutoff sits in the histogram gap)
     temp["worn"] = temp[temp_col] > cutoff
-
-    # Per hour: fraction of readings that were worn → keep mostly-worn hours
     worn_frac = temp.set_index("timestamp")["worn"].resample("1h").mean()
-    hourly = hourly[worn_frac.reindex(hourly.index) >= min_worn]
 
-    # Temperature feature: hourly mean of worn readings only (actual °C)
-    worn_temp = temp[temp["worn"]]
-    return hourly.join(to_hourly(worn_temp, temp_col, "temp"))
+    hourly = hourly.copy()
+    hourly["worn_frac"] = worn_frac.reindex(hourly.index)
+    hourly["worn"] = hourly["worn_frac"].fillna(0) >= min_worn
+
+    # Temperature feature: hourly mean of worn readings only (actual degrees C)
+    hourly = hourly.join(to_hourly(temp[temp["worn"]], temp_col, "temp"))
+    off = ~hourly["worn"]
+    hourly.loc[off, [c for c in ("hr", "rmssd", "temp") if c in hourly.columns]] = float("nan")
+    return hourly
