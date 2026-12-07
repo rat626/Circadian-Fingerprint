@@ -111,6 +111,10 @@
   .ev .t { font-size:14px; color:var(--ink-bright); }
   .ev .s { font-size:12px; color:var(--muted); }
   .chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .rm { width:26px; height:26px; display:grid; place-items:center; border-radius:999px; color:var(--muted-dim); }
+  .rm:hover { color:var(--rough); background:var(--surface); }
+  .rm .ic { width:13px; height:13px; }
+  .chips { align-items:center; }
   .chip { font-size:11.5px; border:1px solid currentColor; border-radius:999px; padding:2px 9px; white-space:nowrap; }
   .howto summary { list-style:none; cursor:pointer; } .howto summary::-webkit-details-marker { display:none; }
   .group-h { font-size:12px; color:var(--muted); margin:14px 0 6px; }
@@ -202,7 +206,7 @@
     <div class="col">
       <div class="head"><div><h2>Plan from now</h2><p class="sub" id="planSub"></p></div><span class="badge">Schedule estimate</span></div>
       <div class="composer">
-        <textarea id="routine" rows="1" placeholder="Wake at 8, class 9 to 10:30, gym at 5, study 10pm to 12:30"></textarea>
+        <textarea id="routine" rows="1" placeholder="Add to your day: gym at 5, study 10pm to 12:30"></textarea>
         <button class="icon-btn" id="mic" title="Speak" aria-label="Speak"><span data-icon="mic"></span></button>
         <label class="icon-btn" title="Add a calendar file (.ics)" aria-label="Add calendar file"><span data-icon="calendar"></span><input type="file" id="ics" accept=".ics,text/calendar"></label>
         <button class="pill-btn primary" id="go">Check</button>
@@ -281,6 +285,8 @@ const ICONS = {
   play: '<path d="M7 4l12 8-12 8z"/>',
   sparkles: '<path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/>',
   alert: '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17v.5"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  check: '<path d="M5 12l5 5L20 7"/>',
 };
 const icon = name => `<svg class="ic" viewBox="0 0 24 24">${ICONS[name] || ""}</svg>`;
 document.querySelectorAll("[data-icon]").forEach(el => el.innerHTML = icon(el.dataset.icon));
@@ -630,11 +636,25 @@ async function understandText(text, source) {
   }
   applyPlan(parseRoutine(text), source);
 }
-function applyPlan(parsed, source, keepStatus) {
-  const events = (parsed.events || []).map(e => ({ ...e, kind: e.kind || (ACTIVE.test(e.label) ? "exercise" : "other") }));
+// New events are ADDED to the current plan (typed, spoken or from a calendar), so you can
+// upload a calendar and then say "gym at 5". The same event twice is kept once.
+// Only Example and Clear start over.
+const evKey = e => `${e.label.trim().toLowerCase()}|${mod24(e.start).toFixed(2)}`;
+function applyPlan(parsed, source, keepStatus, replace = false) {
+  const incoming = (parsed.events || []).map(e => ({ ...e, kind: e.kind || (ACTIVE.test(e.label) ? "exercise" : "other") }));
+  const keep = replace || !plan ? [] : plan.events;
+  const seen = new Set(keep.map(evKey)), added = incoming.filter(e => !seen.has(evKey(e)) && seen.add(evKey(e)));
   plan = { person: cur, compare: ($("compare").value && $("compare").value !== cur) ? $("compare").value : null,
-           events, wake: parsed.wake ?? null, bed: parsed.bed ?? null, source };
-  if (!keepStatus) idleStatus();
+           events: [...keep, ...added], wake: parsed.wake ?? (replace ? null : plan?.wake ?? null),
+           bed: parsed.bed ?? (replace ? null : plan?.bed ?? null), source, otherDay: replace ? null : plan?.otherDay ?? null };
+  if (!keepStatus) {
+    const bits = [];
+    if (added.length) bits.push(`Added ${added.map(e => `${e.label} (${clockLabel(e.start)})`).join(", ")}`);
+    if (parsed.wake != null) bits.push(`wake-up set to ${clockLabel(parsed.wake)}`);
+    if (parsed.bed != null) bits.push(`bedtime set to ${clockLabel(parsed.bed)}`);
+    if (bits.length) { setStatus("on", "check", bits.join(" · ") + "."); if (source !== "example") $("routine").value = ""; }
+    else setStatus("err", "alert", incoming.length ? "Those are already in your plan." : `No times found. Try "gym at 5pm" or "class 10 to 11:30".`);
+  }
   redraw();
 }
 
@@ -699,7 +719,7 @@ function drawPlan() {
     const phase = ev.kind === "exercise" ? "" : (phaseAt(ev.start + ev.dur / 2, p)?.label || "");
     return `<div class="ev" style="border-left-color:${LEVEL_COLOR[lv]}"><div><div class="t">${ev.label}</div>
       <div class="s">${hhmmLabel(ev.start)} – ${hhmmLabel(ev.start + ev.dur)} · ${SAY[lv]}${phase && lv !== "asleep" ? " · " + phase : ""}</div></div>
-      <div class="chips">${chips.join("")}</div></div>`;
+      <div class="chips">${chips.join("")}<button class="rm" data-rm="${plan.events.indexOf(ev)}" title="Remove" aria-label="Remove ${ev.label}">${icon("x")}</button></div></div>`;
   };
   const evs = (plan?.events || []).slice().sort((a, b) => mod24(a.start - wake) - mod24(b.start - wake));
   const placed = new Set(), byRow = {};
@@ -715,6 +735,7 @@ function drawPlan() {
   if (overnight.length) html += `<p class="group-h">During your usual sleep (${clockLabel(bed)} – ${clockLabel(wake)})</p>` + overnight.map(card).join("");
   if (earlier.length) html += `<p class="group-h">Earlier today</p><div style="opacity:.55;display:grid;gap:7px">` + earlier.map(card).join("") + `</div>`;
   $("cal").innerHTML = html;
+  $("cal").querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { plan.events.splice(+b.dataset.rm, 1); redraw(); });
   $("evCount").textContent = `${evs.length} plan${evs.length === 1 ? "" : "s"}`;
   $("planSub").textContent = plan?.otherDay ? `${nameOf(cur)}'s body-clock day for ${plan.otherDay}, from wake-up (${clockLabel(wake)})` : awakeNow ? `Showing ${nameOf(cur)}'s body-clock day from ${hhmmLabel(Math.floor(now))} onward` : `${nameOf(cur)} is usually asleep now, so this starts at wake-up (${clockLabel(wake)})`;
   $("calSub").textContent = `Hour by hour until bedtime (${clockLabel(bed)})${plan?.wake != null ? `, waking at ${clockLabel(plan.wake)}` : ""}` + (other ? ` · compared with ${nameOf(other)}` : "");
@@ -927,7 +948,7 @@ $("example").onclick = () => {                                   // earliest vs 
   const byLow = PEOPLE.filter(w => w !== LIVE).sort((a, b) => D.people[a].phi - D.people[b].phi);
   cur = byLow[0]; drawPeople(); $("compare").value = byLow[byLow.length - 1];
   $("routine").value = "Wake up at 8, class from 9 to 10:30am, lunch at 12:30, group meeting 2 to 3pm, gym at 5pm, study from 10pm to 12:30am";
-  applyPlan(parseRoutine($("routine").value), "example");
+  applyPlan(parseRoutine($("routine").value), "example", false, true);
 };
 async function onCalendarFile(e) {
   const f = e.target.files[0]; if (!f) return;
@@ -937,7 +958,6 @@ async function onCalendarFile(e) {
   const pick = calendarDay(all);
   if (!pick) { setStatus("err", "alert", `Found ${all.length} timed events, but none today or in the next two weeks. All-day events are skipped.`); return; }
   const when = pick.offset === 0 ? "today" : pick.offset === 1 ? "tomorrow" : pick.day.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
-  $("routine").value = pick.events.map(ev => `${ev.label} ${clockLabel(ev.start)}-${clockLabel(ev.start + ev.dur)}`).join(", ");
   applyPlan({ events: pick.events }, "calendar", true);
   plan.otherDay = pick.offset === 0 ? null : when;
   setStatus("on", "calendar", `Loaded ${pick.events.length} event${pick.events.length === 1 ? "" : "s"} for ${when} from your calendar (${all.length} timed events in the file).`);
