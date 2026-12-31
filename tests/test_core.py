@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from circadian import add_body_clock, add_hr_excess, fit_all, phi_to_clock  # noqa: E402
 from fatigue import add_fatigue_risk, fatigue_risk, sleep_only_flag  # noqa: E402
 from make_synthetic import PEOPLE, make  # noqa: E402
+from mapper import add_body_clock as add_mapper_body_clock, clean_and_scale, fit_cosinor, node_colors  # noqa: E402
 from planner import person_profile, plan, read_ics  # noqa: E402
 
 
@@ -96,13 +97,58 @@ def test_phi_to_clock():
     assert phi_to_clock(0) == "12:00 AM"
 
 
+def test_mapper_cosinor_adds_prediction_and_body_clock():
+    hourly = make(seed=1)
+    person = hourly.loc[hourly["person"] == "P1"]
+    fit = fit_cosinor(person)
+    mapped = add_mapper_body_clock(person, fit)
+
+    assert 0 <= fit["c"] < 24
+    assert mapped["hr_pred"].notna().any()
+    assert np.allclose(
+        mapped["hr_excess"],
+        mapped["hr"] - mapped["hr_pred"],
+        equal_nan=True,
+    )
+    assert mapped["body_clock"].between(0, 24, inclusive="left").all()
+
+
+def test_clean_and_scale_excludes_sleep_and_returns_per_person_z_scores():
+    hourly = make(seed=1)
+    complete = hourly[["person", "hr", "rmssd", "temp", "steps", "hours_awake"]].notna().all(axis=1)
+    sleep_row = hourly.index[complete][0]
+    hourly.loc[sleep_row, "asleep"] = True
+    sleep_person = hourly.loc[sleep_row, "person"]
+    sleep_timestamp = hourly.loc[sleep_row, "timestamp"]
+    mapper_df = clean_and_scale(hourly)
+    z_features = ["z_hr", "z_ln_rmssd", "z_temp"]
+
+    assert not mapper_df["asleep"].astype(bool).any()
+    assert not (
+        (mapper_df["person"] == sleep_person)
+        & (mapper_df["timestamp"] == sleep_timestamp)
+    ).any()
+    assert mapper_df[z_features].notna().all().all()
+    assert mapper_df.groupby("person")[z_features].mean().abs().to_numpy().max() < 1e-10
+
+
+def test_node_colors_provide_the_four_requested_colorings():
+    mapper_df = clean_and_scale(make(seed=1))
+    colors, names = node_colors(mapper_df)
+
+    assert colors.shape == (len(mapper_df), 4)
+    assert names == ["log1p(steps)", "hours awake", "sleep pressure S", "person"]
+    assert np.allclose(colors[:, 0], np.log1p(mapper_df["steps"]))
+
+
 def test_website_export_full_and_public(table, tmp_path):
     from app.export_web import build_web_data, write_site
     from mapper import run_mapper
     hourly, fits = table
-    prepared, graph, summary = run_mapper(hourly.copy(), None, tmp_path / "mapper")
-    full = build_web_data(hourly, fits, prepared, graph, summary)
-    public = build_web_data(hourly, fits, prepared, graph, summary, public=True, sample=True)
+    prepared = clean_and_scale(hourly.copy())
+    graph = run_mapper(prepared, path=tmp_path / "mapper.html")
+    full = build_web_data(hourly, fits, prepared, graph)
+    public = build_web_data(hourly, fits, prepared, graph, public=True, sample=True)
 
     assert len(full["nodes"]) == len(graph["nodes"])               # the real Mapper nodes, all of them
     assert all(set(n["z"]) == set(full["mapper"]["features"]) for n in full["nodes"])
@@ -128,12 +174,13 @@ def test_wear_check_from_skin_temperature():
     assert out["temp"].iloc[0] == pytest.approx(33.0)
 
 
-def test_off_wrist_hours_never_reach_the_mapper():
-    from mapper import prepare
+def test_clean_and_scale_can_include_sleep_when_requested():
     hourly = make(seed=1)
-    fits = fit_all(hourly)
-    hourly = add_body_clock(hourly, fits)
-    assert (~hourly["worn"]).sum() > 0                               # the sample has some off-wrist hours
-    with __import__("contextlib").redirect_stdout(__import__("io").StringIO()):
-        prepared = prepare(hourly)
-    assert prepared["worn"].all()
+    complete = hourly[["person", "hr", "rmssd", "temp", "steps", "hours_awake"]].notna().all(axis=1)
+    sleep_row = hourly.index[complete][0]
+    hourly.loc[sleep_row, "asleep"] = True
+    waking = clean_and_scale(hourly)
+    all_hours = clean_and_scale(hourly, include_sleep=True)
+
+    assert len(all_hours) > len(waking)
+    assert all_hours.loc[all_hours["person"] == hourly.loc[sleep_row, "person"], "asleep"].any()

@@ -22,12 +22,13 @@ def web(tmp_path_factory):
     from app.export_web import build_web_data
     from fatigue import add_fatigue_risk
     from make_synthetic import make
-    from mapper import run_mapper
+    from mapper import clean_and_scale, run_mapper
     hourly = make(seed=2)
     fits = fit_all(hourly)
     hourly = add_fatigue_risk(add_hr_excess(add_body_clock(hourly, fits), fits))
-    prepared, graph, summary = run_mapper(hourly.copy(), None, tmp_path_factory.mktemp("m"))
-    return build_web_data(hourly, fits, prepared, graph, summary, public=True, sample=True)
+    prepared = clean_and_scale(hourly.copy())
+    graph = run_mapper(prepared, path=tmp_path_factory.mktemp("m") / "mapper.html")
+    return build_web_data(hourly, fits, prepared, graph, public=True, sample=True)
 
 
 def snap_at(local_time, web):

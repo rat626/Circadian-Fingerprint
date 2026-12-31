@@ -41,10 +41,9 @@ app/
 scripts/
   plots.py                   # plotting helpers used by process_person.py
 sensorbio-mapper/
-  circadian.py               # fit HR rhythm, body clock, HR excess
+  circadian.py               # legacy fit used by live mode and calendar planner
   fatigue.py                 # sleep pressure + body clock = fatigue risk
-  mapper.py                  # state map, node table, twilight plots
-  circadian_card.py          # one figure per person
+  mapper.py                  # cosinor fit, body clock, scaling, and Mapper graph
   planner.py                 # .ics calendar check
 scripts/make_synthetic.py    # fake participants for testing
 tests/                       # python -m pytest
@@ -80,24 +79,25 @@ examples/sample_calendar.ics # fake calendar
 
 ---
 
-## 5. Circadian model (`circadian.py`)
+## 5. Circadian model (`sensorbio-mapper/mapper.py`)
 
 Fit per person (all hours, including sleep):
 
 ```
-HR(t) = baseline − amp · cos(2π(t − φ)/24) + d · steps
+HR(t) = a − b · cos(π(t − c)/12) + d · steps
 ```
 
-- **φ** = clock time of that person's HR low (usually the second half of sleep). One number per person.
+- **c** = clock time of that person's HR low (usually the second half of sleep). It is allowed to roam during fitting, then wrapped with `c % 24`.
 - `d · steps` removes the effect of movement so it isn't mistaken for rhythm.
 - Fitted with `scipy.optimize.curve_fit`.
+- The fit adds predicted HR, HR residual (`hr_excess`), and body-clock `clock_cos` / `clock_sin` columns.
 - Limitation: a cosine fits the flat "sleep floor" imperfectly (sleep masking). An optional `s·asleep` term is a possible extension.
 
 Earlier fit results (HR low): most people ~3:30–7 am. One late sleeper with afternoon naps fit ~10 am.
 
 ### Body clock
 ```python
-body_clock = (hour + 0.5 − φ) % 24     # hours since YOUR HR low
+body_clock = (hour + 0.5 − c) % 24     # hours since YOUR HR low
 clock_cos  = cos(2π · body_clock / 24)
 clock_sin  = sin(2π · body_clock / 24)
 ```
@@ -127,27 +127,24 @@ A day is a circle (24 h = 0 h). Turn hours into an angle and take the point on t
 
 ---
 
-## 7. Mapper (`mapper.py`)
+## 7. Mapper (`sensorbio-mapper/mapper.py`)
 
 ### Column roles
 | Role | Columns |
 |---|---|
-| **Features** (clustered) | hr, rmssd, steps, temp, sleep_hours, night_hrv, hours_awake |
-| **Lens** (slices the map) | clock_cos, clock_sin |
-| **Filters** (which rows kept) | asleep == False, hr < 150, n_pairs ≥ 20 |
+| **Features** (clustered) | `z_hr`, `z_ln_rmssd`, `z_temp` |
+| **Lens** (slices the map) | `clock_cos`, `clock_sin` |
+| **Color options** (not clustered) | `log1p(steps)`, `hours_awake`, sleep pressure `S`, person |
 | **Labels only** | person, timestamp, hour, body_clock |
 
-Do **not** use `hour`, `n_pairs`, `asleep` or `body_clock` as features: time is already in the lens, and the others are quality or filter columns.
+`clean_and_scale` drops incomplete feature rows and, by default, asleep rows. It z-scores HR, log RMSSD, and temperature separately within each person. The lens is built from each person's fitted HR low.
 
 ### Steps
-1. Filter rows (print the row count after each filter).
-2. **Z-score each feature within each person's own rows**, so "high HR" means high for *that* person:
-   ```python
-   df.groupby("person")[FEATURES].transform(lambda c: (c - c.mean()) / c.std()).fillna(0)
-   ```
-3. Lens = `[clock_cos, clock_sin]`. Cover: `n_cubes=6`, `perc_overlap=0.4`.
-4. Cluster inside each cover piece with `DBSCAN(eps=1.8, min_samples=3)`.
-5. Save `node_summary.csv`, `mapper_graph.png`, `mapper.html`.
+1. Fit one HR rhythm per person and add their body-clock coordinates.
+2. Keep complete waking rows and z-score `hr`, `ln_rmssd`, and `temp` within each person.
+3. Lens = `[clock_cos, clock_sin]`; defaults: `n_cubes=8`, `perc_overlap=0.3`.
+4. Cluster inside each cover piece with `DBSCAN(eps=0.8, min_samples=4)`.
+5. Save the interactive graph as `output/mapper/mapper.html`.
 
 ### How a node is made
 1. The cover slices the lens circle into **overlapping arcs of the day**.
@@ -155,68 +152,23 @@ Do **not** use `hour`, `n_pairs`, `asleep` or `body_clock` as features: time is 
 3. **Each group = a node.** Two groups in one arc = two different states at the same time of day → a **branch**.
 4. Arcs overlap, so an hour can be in two nodes. Shared hours = **edge**.
 
-### Settings history
-- `EPS=1.0`, strict filters → only 145 rows, 44 nodes, mostly singletons (unreadable)
-- `EPS=1.8`, fixed filters → **483 rows, 30 nodes, 35 edges**, one connected graph ✅
-
-### Useful kmapper options
-```python
-mapper.visualize(graph, ...,
-    color_values=df["body_clock"], color_function_name="body clock",
-    colorscale=to_kmapper_colorscale("twilight"),   # circular, matches the PNG
-    X_names=FEATURES,                               # show "hr" instead of f_0
-    custom_tooltips=...)                            # person + hour
-```
-Helper:
-```python
-import matplotlib
-def to_kmapper_colorscale(cmap_name, n=11):
-    cmap = matplotlib.colormaps[cmap_name]
-    scale = []
-    for i in range(n):
-        pos = i / (n - 1)
-        r, g, b, _ = cmap(pos)
-        scale.append([pos, f"rgb({int(r*255)}, {int(g*255)}, {int(b*255)})"])
-    return scale
-```
-
 ---
 
 ## 8. How to read the graph
 
-- **A node is a group of hours, not a person.** 483 person-hours from 8 people → 30 nodes. Each person's hours spread over many nodes; each node mixes people.
-- **Color = body clock** (hours since HR low), not heart rate.
-- **Layout has no direction.** The spring layout only uses connections, so there's no clockwise; it can be rotated or flipped. Follow **edges + colors** to trace the day.
-- **The map isn't a ring** because sleep hours were removed, which cut the night out of the circle.
-
-### Twilight colors (circular)
-| Color | Body clock | Part of day |
-|---|---|---|
-| Light gray/white | ~0 h and ~24 h | near the HR low (very early or very late) |
-| Blue | ~3–9 h | morning side (sin +) |
-| Purple | ~9–11 h | late morning |
-| Darkest | ~12–13 h | middle of awake day |
-| Maroon / red | ~14–18 h | afternoon (sin −) |
-| Tan / orange | ~18–22 h | evening |
-
-Light → dark → light, not lightest → darkest. Viridis (kmapper's default) is linear, so purple and yellow *look* opposite even though 0 h and 24 h are neighbours. Use twilight.
+- **A node is a group of hours, not a person.** Each person's rows are z-scored against their own baseline before clustering.
+- **The lens sets the day phase.** `clock_cos` and `clock_sin` put each hour relative to that person's fitted HR low.
+- **Color is a selectable measurement**, not the lens: `log1p(steps)`, hours awake, sleep pressure `S`, or person.
+- **Layout has no direction.** It only shows connections; follow the lens and selected color to interpret a state.
+- The default map includes waking hours only. The optional `include_sleep=True` setting includes sleep rows in the feature data.
 
 ### Reading one node in the HTML (left panel)
 1. **When:** Projection statistics → clock_cos/clock_sin means → angle → hours. Cross-check with the member distribution bars (10 bins × 2.4 h).
-2. **What:** Above/below average features. `f_i` = the i-th item in `FEATURES` (f_0 hr, f_1 rmssd, f_2 steps, f_3 temp, f_4 sleep_hours, f_5 night_hrv, f_6 hours_awake). Values are per-person z-scores (+1.2 = 1.2 SD above that person's own average).
+2. **What:** Above/below-average HR, log RMSSD, and temperature. Values are per-person z-scores (+1.2 = 1.2 SD above that person's own average).
 3. **Who:** Members, so check whether it's many people or just one. One person = a personal quirk, not a shared state.
 4. **Size:** small nodes (≤5 hours) are real but weak evidence.
 
 The **right** "node distribution" panel counts *all nodes* by color, not this node.
-
-### Nodes decoded so far
-| Node | When | State |
-|---|---|---|
-| Big hub, 72 hours | ~8 h after low (cos −0.54, sin +0.82) | **Post-wake ramp:** HR +0.53, RMSSD −0.48, hours_awake −0.83, temp −0.34. Just woke, revved up, low HRV. A bad time for deep focus. |
-| Small, 5 hours | ~2.2 h after low (cos 0.82, sin 0.54) | **Rested, just woke, still calm:** hours_awake −1.42, HR −1.37, RMSSD +1.21, night_hrv +0.57, sleep_hours +0.41, warm wrist. Near-sleep physiology after a good night. (Could also be missed sleep, so check members.) |
-
-### Day path on the current graph
-light/blue (0–3 h) → blue (5–8 h) → purple (9–11 h) → darkest (12–13 h) → maroon triangle (14–16 h) → red/orange hub (16–19 h, side spurs) → tan (20–22 h). The **fork / branches** are the main finding to explain once named from `node_summary.csv`.
 
 ---
 
@@ -225,19 +177,16 @@ light/blue (0–3 h) → blue (5–8 h) → purple (9–11 h) → darkest (12–
 - Assigning a resampled (hourly) Series into the beat-level df → all NaN. Keep a separate hourly df.
 - Repeated joins → duplicate columns. Use functions, not re-run cells.
 - Mixed `worn` / `worn_frac` logic → unified on `worn_frac ≥ 0.75`.
-- UTC vs. Chicago mismatch → φ came out at noon. Fixed with tz-aware loaders.
+- UTC vs. Chicago mismatch → HR low came out at noon. Convert timestamps to Chicago time before fitting.
 - `hours_awake ≤ 20` didn't remove sleep for late sleepers → replaced with the `asleep` flag.
-- Suspicious HR (e.g. 180 bpm hourly average from 29 pairs) → cap `hr < 150`.
-- Filters too strict (`n_pairs ≥ 50`) → only 145 rows. Use `≥ 20`.
-- kmapper labels features as f_0…; add `X_names=FEATURES`.
 
 ---
 
 ## 10. Next steps
 
-Done in this repo: real feature names in the HTML, twilight coloring, HR excess, two-process fatigue risk, circadian cards, `.ics` planner.
+Done in this repo: per-person cosinor fits, body-clock alignment, selectable Mapper colorings, two-process fatigue risk, and the `.ics` planner.
 
-1. Run on the real export; open `node_summary.csv` (now also has mean `hr_excess` and `fatigue_risk` per node) and give each branch a one-line name.
+1. Run on the real export and explore the branches in `output/mapper/mapper.html`.
 2. Compare the two sides of the fork: what separates them (HR? steps? HR excess?).
 3. Pick the demo pair: one early sleeper and one night owl, the same `.ics`, opposite advice.
 4. Collect KSS / a morning rating to calibrate `CIRCADIAN_WEIGHT` and the 1.0 flag line.

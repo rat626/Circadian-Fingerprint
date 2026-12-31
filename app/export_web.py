@@ -23,16 +23,14 @@ import pandas as pd
 from circadian import phi_to_clock
 from fatigue import CIRCADIAN_WEIGHT, CRITICAL_WAKE_HOURS, RISK_THRESHOLD, SLEEP_NEED_HOURS
 from get_hourly_metrics import MIN_WORN_FRAC, WORN_TEMP_C
-from mapper import EPS, FEATURES, MIN_SAMPLES, N_CUBES, OVERLAP, zscore_per_person
+from mapper import EPS, FEATURES, MIN_SAMPLES, N_CUBES, PERC_OVERLAP
 from planner import person_profile
 
 TIMEZONE = "America/Chicago"
 TWILIGHT = matplotlib.colormaps["twilight"]
 WEB_SOURCE = Path(__file__).resolve().parent / "web" / "index.html"
 
-# Parts of the day, by body clock (hours after the HR low). Ranges come from
-# reading node_summary.csv on the Dec 2026 export; the workout branch is any
-# node averaging >= 1,000 steps/hour (10 min at 100 steps/min, Tudor-Locke 2018).
+# Website regions use body-clock time; high-step nodes form the workout branch.
 REGIONS = [
     {"key": "workout", "name": "Workout branch",
      "desc": "Working out: lots of steps, heart rate up, recovery (HRV) down."},
@@ -55,6 +53,13 @@ def _hex(rgba):
 def _circ_diff(a, b):
     """Smallest gap between two clock-like hours (0-24)."""
     return np.abs((np.asarray(a) - b + 12) % 24 - 12)
+
+
+def _circular_mean_hours(hours):
+    """Find a mean clock hour without averaging across the 24-to-0 boundary."""
+    angles = np.asarray(hours, dtype=float) * (2 * np.pi / 24)
+    mean_angle = np.arctan2(np.sin(angles).mean(), np.cos(angles).mean())
+    return float((mean_angle % (2 * np.pi)) * 24 / (2 * np.pi))
 
 
 def region_for(node):
@@ -87,6 +92,50 @@ def ring_layout(graph, node_summary):
     return {n: 0.6 * start[n] + 0.4 * pos[n] for n in network.nodes}
 
 
+def _node_summary(prepared, graph):
+    """Summarize node members for the website's ring and node details."""
+    labels = {"hr": "HR", "ln_rmssd": "log RMSSD", "temp": "temp"}
+    records = []
+    for node, members in graph["nodes"].items():
+        rows = prepared.iloc[members]
+        z_means = {
+            feature: rows[f"z_{feature}"].mean()
+            for feature in FEATURES
+        }
+        strongest = sorted(FEATURES, key=lambda feature: abs(z_means[feature]),
+                           reverse=True)[:2]
+        state = ", ".join(
+            f"{'high' if z_means[feature] >= 0 else 'low'} {labels[feature]}"
+            for feature in strongest
+        )
+        record = {
+            "node": node,
+            "body_clock": _circular_mean_hours(rows["body_clock"]),
+            "n_hours": len(rows),
+            "n_people": rows["person"].nunique(),
+            "state": state,
+        }
+        for column in [
+            "hr", "rmssd", "steps", "temp", "hours_awake", "sleep_hours",
+            "hr_excess", "fatigue_risk",
+        ]:
+            if column in rows:
+                record[column] = rows[column].mean()
+        records.append(record)
+
+    columns = [
+        "num", "node", "body_clock", "n_hours", "n_people", "state",
+        "hr", "rmssd", "steps", "temp", "hours_awake", "sleep_hours",
+        "hr_excess", "fatigue_risk",
+    ]
+    summary = pd.DataFrame(records)
+    if summary.empty:
+        return pd.DataFrame(columns=columns)
+    summary = summary.sort_values(["body_clock", "node"]).reset_index(drop=True)
+    summary.insert(0, "num", range(len(summary)))
+    return summary
+
+
 def assign_hours_to_nodes(prepared, graph):
     """Each prepared row can sit in 2 overlapping nodes; keep the one whose
     average body clock is closest to that hour's."""
@@ -105,12 +154,15 @@ def assign_hours_to_nodes(prepared, graph):
     return {i: node for i, (node, _) in best.items()}
 
 
-def build_web_data(hourly, fits, prepared, graph, node_summary, public=False, sample=False):
+def build_web_data(hourly, fits, prepared, graph, public=False, sample=False):
     """public=True drops every person's hour-by-hour rows (HR, sleep, path) and keeps
     only group averages per node plus each person's fitted rhythm and usual wake/sleep.
     sample=True marks the data as made-up participants (shown as a banner)."""
     # --- nodes -----------------------------------------------------------
-    z_scored = zscore_per_person(prepared)            # same z-scores Mapper clustered on
+    z_scored = prepared[[f"z_{feature}" for feature in FEATURES]].rename(
+        columns={f"z_{feature}": feature for feature in FEATURES}
+    )
+    node_summary = _node_summary(prepared, graph)
     layout = ring_layout(graph, node_summary)
     hour_node = assign_hours_to_nodes(prepared, graph)
     summary = node_summary.set_index("node")
@@ -223,7 +275,8 @@ def build_web_data(hourly, fits, prepared, graph, node_summary, public=False, sa
 
     return {
         "generated": datetime.now().isoformat(timespec="minutes"),
-        "mapper": {"features": FEATURES, "n_cubes": N_CUBES, "overlap": OVERLAP, "eps": EPS,
+        "mapper": {"features": list(FEATURES), "n_cubes": N_CUBES,
+                   "overlap": PERC_OVERLAP, "eps": EPS,
                    "min_samples": MIN_SAMPLES, "rows": int(len(prepared)),
                    "lens": ["clock_cos", "clock_sin"]},
         "public": public,

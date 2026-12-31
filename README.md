@@ -9,22 +9,21 @@ Built for the SHP × Sensor Bio "Hack the Waveform" hackathon (Austin, Dec 2026)
 ## The pipeline
 
 ```
-raw export ─► hourly table ─► circadian fit ─► body clock + HR excess ─► fatigue risk ─┬─► Mapper state map
-(PPG beats,   (HR, RMSSD,     (cosine, one      (hours since YOUR HR low,  (sleep pressure  ├─► circadian card per person
- temp, steps,  steps, temp,    HR low per        and HR above what your     + body clock)   └─► calendar planner (.ics)
- sleep)        sleep, awake)   person)           clock + steps predict)
+raw export ─► hourly table ─► cosinor fit ─► body clock + HR residual ─► fatigue risk ─┬─► Mapper state map
+(PPG beats,   (HR, RMSSD,     (one HR low      (hours since YOUR HR low,  (sleep pressure  └─► calendar planner (.ics)
+ temp, steps,  steps, temp,    per person)       predicted HR and residual) + body clock)
+ sleep)        sleep, awake)
 ```
 
 | Step | File | What it does |
 |---|---|---|
 | 1 | `loader.py`, `process_person.py`, `get_hourly_metrics.py` | Clean beat-to-beat intervals → hourly HR, RMSSD (HRV), steps, wrist temp, sleep, hours awake |
-| 2 | `sensorbio-mapper/circadian.py` | Fit `HR = baseline − amp·cos(2π(t − φ)/24) + d·steps` per person. φ = clock time of their HR low. Adds `body_clock`, `clock_cos`, `clock_sin`, `hr_excess` |
+| 2 | `sensorbio-mapper/mapper.py` | Fit each person's cosinor HR rhythm; add predicted HR, residual, and the body-clock circle |
 | 3 | `sensorbio-mapper/fatigue.py` | Two-process fatigue risk: sleep pressure + body clock (below) |
-| 4 | `sensorbio-mapper/mapper.py` | Mapper with the body-clock circle as the lens, per-person z-scores, twilight coloring |
-| 5 | `sensorbio-mapper/circadian_card.py` | One figure per person: HR rhythm with the HR low marked, plus one day of fatigue risk |
-| 6 | `sensorbio-mapper/planner.py` | Read a calendar `.ics`, convert each event to that person's body clock, flag bad times, suggest better ones |
-| 7 | `app/export_web.py`, `app/web/index.html`, `app/web/ring.js` | The website (below) |
-| 8 | `sensorbio-mapper/live.py` | Live: the band's newest hour on the map |
+| 4 | `sensorbio-mapper/mapper.py` | Z-score HR, log RMSSD, and temperature per person; run DBSCAN Mapper on the body-clock circle |
+| 5 | `sensorbio-mapper/planner.py` | Read a calendar `.ics`, convert each event to that person's body clock, flag bad times, suggest better ones |
+| 6 | `app/export_web.py`, `app/web/index.html`, `app/web/ring.js` | The website (below) |
+| 7 | `sensorbio-mapper/live.py` | Live: the band's newest hour on the map |
 
 ## Fatigue risk: sleep pressure + body clock
 
@@ -67,9 +66,7 @@ python sensorbio-mapper/planner.py examples/sample_calendar.ics \
 python -m pytest          # tests (synthetic data only)
 ```
 
-Everything lands in `output/`: `circadian_fits.csv`, `hourly_with_risk.csv`, `mapper/` (`mapper.html`, `mapper_graph.png`, `node_summary.csv`), `cards/<person>.png`, and generated website files in `output/web/` and `output/site/`. The source UI and web tooling live in `app/`.
-
-Each step also runs on its own, e.g. `python sensorbio-mapper/circadian.py combined_hourly_metrics.csv`.
+Everything lands in `output/`: `circadian_fits.csv`, `hourly_with_risk.csv`, the Mapper HTML in `mapper/mapper.html`, and generated website files in `web/` and `site/`. The source UI and web tooling live in `app/`.
 
 ## The website
 
