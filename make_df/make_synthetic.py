@@ -12,16 +12,10 @@ import numpy as np
 import pandas as pd
 
 TIMEZONE = "America/Chicago"
-# Synthetic participants span a range of HR-low and sleep times.
+HR_LOW_TIMES = (3.5, 4.3, 4.5, 5.4, 5.7, 6.2, 6.5, 10.0)
 PEOPLE = {
-    "P1": (3.0, 0.0, 8.0),
-    "P2": (4.0, 1.2, 9.2),
-    "P3": (5.0, 2.5, 10.5),
-    "P4": (6.0, 3.8, 11.8),
-    "P5": (7.0, 5.3, 13.3),
-    "P6": (8.0, 4.7, 12.7),
-    "P7": (9.0, 6.5, 14.5),
-    "P8": (10.0, 8.2, 16.2),
+    f"P{index + 1}": (low, (low - 3.5) % 24, (low + 4) % 24)
+    for index, low in enumerate(HR_LOW_TIMES)
 }
 
 
@@ -30,53 +24,70 @@ def make(seed=0, days=6):
     start = pd.Timestamp("2026-11-30", tz=TIMEZONE)
     rows = []
     for person, (phi, bed, wake) in PEOPLE.items():
-        base_hr = rng.uniform(75, 86)
-        base_rmssd = rng.uniform(40, 52)
-        base_temp = rng.uniform(30.5, 32.0)
+        base_hr = rng.uniform(68, 90)
+        amplitude = rng.uniform(6, 12)
+        base_rmssd = rng.uniform(28, 70)
+        base_temp = rng.uniform(30.4, 31.6)
+        night_hrv_base = rng.uniform(25, 90)
         last_wake, last_sleep, was_asleep = None, None, False
-        hr_noise = rmssd_noise = temp_noise = 0.0
-        nightly = {}                     # one bedtime + sleep length per night, not per hour
+        last_night_hrv = None
+        hr_noise = rmssd_log_noise = temp_noise = 0.0
+        nightly = {}                     # One jittered bed time and night metrics per night.
         for hour_index in range(days * 24):
             ts = start + pd.Timedelta(hours=hour_index)
             clock = ts.hour + 0.5
-            body_clock = (clock - phi) % 24
             night = (ts - pd.Timedelta(hours=wake + 6)).date()   # nights roll over mid-day
             if night not in nightly:
-                sleep_len = max(4.5, (wake - bed) % 24 + rng.normal(-1.8, 0.7))
-                nightly[night] = (bed + rng.normal(0, 0.5), sleep_len)
-            bed_tonight, sleep_len = nightly[night]
-            asleep = (clock - bed_tonight) % 24 < sleep_len
+                sleep_len = float(np.clip(rng.normal(6.4, 1.6), 2.5, 10.0))
+                night_hrv = night_hrv_base * np.exp(rng.normal(0, 0.15))
+                nightly[night] = (bed + rng.normal(0, 0.5), sleep_len, night_hrv)
+            bed_tonight, sleep_len, night_hrv = nightly[night]
+            asleep = (clock - bed_tonight) % 24 < (wake - bed) % 24
             if asleep:
                 last_sleep = sleep_len
+                last_night_hrv = night_hrv
             elif was_asleep:
                 last_wake = ts.floor("h")    # woke up this hour
             was_asleep = asleep
-            if asleep or rng.random() < 0.4:
+            if asleep or rng.random() < 0.25:
                 steps = 0
             else:
-                steps = max(0, rng.gamma(2, 430) + (2000 if rng.random() < 0.08 else 0))
+                steps = rng.gamma(1.2, 600)
+                if rng.random() < 0.08:
+                    steps += 2500
             # Correlated deviations keep adjacent synthetic hours physiologically continuous.
             hr_noise = 0.7 * hr_noise + rng.normal(0, 4.5 * np.sqrt(1 - 0.7 ** 2))
-            rmssd_noise = 0.35 * rmssd_noise + rng.normal(0, 8 * np.sqrt(1 - 0.35 ** 2))
-            temp_noise = 0.5 * temp_noise + rng.normal(0, 1.1 * np.sqrt(1 - 0.5 ** 2))
-            hr = base_hr - 9 * np.cos(2 * np.pi * (clock - phi) / 24) + 0.006 * steps + hr_noise
-            rmssd = max(8, base_rmssd - (hr - base_hr) + rmssd_noise)
-            temp = (
-                base_temp
-                + 0.6 * np.cos(2 * np.pi * (body_clock - 23) / 24)
-                + (0.4 if asleep else 0)
-                + temp_noise
+            rmssd_log_noise = (
+                0.35 * rmssd_log_noise
+                + rng.normal(0, 0.2 * np.sqrt(1 - 0.35 ** 2))
             )
-            off_wrist = (not asleep) and rng.random() < 0.22
-            poor_signal = (not asleep and not off_wrist) and rng.random() < 0.205
+            temp_noise = 0.5 * temp_noise + rng.normal(0, 0.7 * np.sqrt(1 - 0.5 ** 2))
+            hr = (
+                base_hr
+                - amplitude * np.cos(2 * np.pi * (clock - phi) / 24)
+                + 0.006 * steps
+                + hr_noise
+                - (5 if asleep else 0)
+            )
+            rmssd = base_rmssd * np.exp(-0.02 * (hr - base_hr) + rmssd_log_noise)
+            temp = base_temp + (3.0 if asleep else 0) + temp_noise
+            off_wrist = rng.random() < 0.12
+            poor_signal_chance = 0.12 + 0.65 * min(1, steps / 2500)
+            poor_signal = (
+                not asleep and not off_wrist and rng.random() < poor_signal_chance
+            )
             missing_steps = (not asleep) and rng.random() < 0.06
             hours_awake = (
                 np.nan
-                if asleep or last_wake is None
+                if last_wake is None
                 else (ts - last_wake).total_seconds() / 3600
             )
-            if not asleep and not pd.isna(hours_awake) and rng.random() < 0.06:
-                hours_awake = np.nan
+            if off_wrist or poor_signal:
+                n_pairs = int(rng.integers(0, 20))
+            elif asleep:
+                n_pairs = int(rng.integers(900, 2201))
+            else:
+                n_pairs = int(rng.integers(20, 400))
             rows.append({
                 "person": person,
                 "date": ts.normalize(),
@@ -85,12 +96,12 @@ def make(seed=0, days=6):
                 "steps": np.nan if missing_steps else round(steps),
                 "hr": np.nan if off_wrist or poor_signal else round(hr, 1),
                 "rmssd": np.nan if off_wrist or poor_signal else round(rmssd, 1),
-                "n_pairs": int(rng.integers(0, 15)) if off_wrist else int(rng.integers(25, 900)),
+                "n_pairs": n_pairs,
                 "temp": np.nan if off_wrist else round(temp, 2),
                 "worn": not off_wrist,
                 "worn_frac": round(rng.uniform(0, 0.3), 2) if off_wrist else 1.0,
-                "sleep_hours": round(last_sleep, 2) if last_sleep else np.nan,
-                "night_hrv": round(rng.normal(60, 10), 1),
+                "sleep_hours": round(last_sleep, 2) if last_sleep is not None else np.nan,
+                "night_hrv": round(last_night_hrv, 1) if last_night_hrv is not None else np.nan,
                 "hours_awake": hours_awake,
                 "asleep": bool(asleep),
             })
