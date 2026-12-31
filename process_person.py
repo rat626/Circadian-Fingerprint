@@ -96,6 +96,7 @@ def process_person(participant_dir, person_id=None, bbi_dir=None, show_plots=Fal
     participant_dir = Path(participant_dir)
     person_id = person_id or participant_dir.name
 
+    
     hourly = load_hourly_activity(participant_dir)
     if hourly.empty:
         hourly = pd.DataFrame(
@@ -139,6 +140,7 @@ def process_person(participant_dir, person_id=None, bbi_dir=None, show_plots=Fal
         hourly["rmssd"] = pd.NA
         hourly["n_pairs"] = pd.NA
         hourly["temp"] = pd.NA
+
 
     sleep = load_sleep_metrics(participant_dir)
     hourly = hourly.reset_index()
