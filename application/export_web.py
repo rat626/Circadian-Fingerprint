@@ -1,4 +1,4 @@
-"""Turn pipeline results into output/web/data.js for the website (app/web/index.html).
+"""Turn pipeline results into output/web/data.js for the website (application/web/index.html).
 
 What the page needs:
   nodes   - Mapper nodes with a ring layout, region label, twilight color, averages,
@@ -20,11 +20,11 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 
-from circadian import phi_to_clock
-from fatigue import CIRCADIAN_WEIGHT, CRITICAL_WAKE_HOURS, RISK_THRESHOLD, SLEEP_NEED_HOURS
-from get_hourly_metrics import MIN_WORN_FRAC, WORN_TEMP_C
-from mapper import EPS, FEATURES, MIN_SAMPLES, N_CUBES, PERC_OVERLAP
-from planner import person_profile
+from make_df.get_hourly_metrics import MIN_WORN_FRAC, WORN_TEMP_C
+from mapper.circadian import phi_to_clock
+from mapper.fatigue import CIRCADIAN_WEIGHT, CRITICAL_WAKE_HOURS, RISK_THRESHOLD, SLEEP_NEED_HOURS
+from mapper.mapper import EPS, FEATURES, MIN_SAMPLES, N_CUBES, PERC_OVERLAP
+from mapper.planner import person_profile
 
 TIMEZONE = "America/Chicago"
 TWILIGHT = matplotlib.colormaps["twilight"]
@@ -94,7 +94,11 @@ def ring_layout(graph, node_summary):
 
 def _node_summary(prepared, graph):
     """Summarize node members for the website's ring and node details."""
-    labels = {"hr": "HR", "ln_rmssd": "log RMSSD", "temp": "temp"}
+    labels = {
+        "hr": "HR",
+        "ln_rmssd": "RMSSD (beat-to-beat variability)",
+        "temp": "temp",
+    }
     records = []
     for node, members in graph["nodes"].items():
         rows = prepared.iloc[members]
@@ -293,7 +297,7 @@ def build_web_data(hourly, fits, prepared, graph, public=False, sample=False):
 
 
 def write_site(data, out_dir):
-    """output/web/index.html + data.js. Open with: python app/serve.py"""
+    """output/web/index.html + data.js. Open with: python application/serve.py"""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "data.js").write_text("window.DATA = " + json.dumps(data) + ";\n")

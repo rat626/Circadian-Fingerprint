@@ -399,7 +399,7 @@ def load_sleep_intervals(participant_dir):
 
 def load_all_participants(jid_dir):
     """Run process_person once for every participant and combine their frames."""
-    from process_person import process_person
+    from .process_person import process_person
 
     jid_dir = Path(jid_dir)
     participant_frames = []

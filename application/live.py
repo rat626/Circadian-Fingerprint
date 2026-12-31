@@ -13,9 +13,9 @@ Every few minutes:
 Needs SENSORBIO_API_KEY (environment or .env at the repo root): the organization
 API key from the Sensor Bio dashboard (Developers). Never printed or written.
 
-  python sensorbio-mapper/live.py --participant you@utexas.edu            # every 2 min
-  python sensorbio-mapper/live.py --participant "Tarun" --once
-  python sensorbio-mapper/live.py --participant <user id from the dashboard>
+  python -m application.live --participant you@utexas.edu            # every 2 min
+  python -m application.live --participant "Tarun" --once
+  python -m application.live --participant <user id from the dashboard>
 """
 import argparse
 import json
@@ -27,15 +27,23 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from circadian import fit_circadian, phi_to_clock
-from fatigue import RISK_THRESHOLD, effective_awake, fatigue_risk
-from sensorbio_api import (SensorBioClient, local_dates, parse_biometrics, parse_sleep, parse_step_details,
-                           parse_users, fill_missing_hours, to_ms)
+from mapper.circadian import fit_circadian, phi_to_clock
+from mapper.fatigue import RISK_THRESHOLD, effective_awake, fatigue_risk
+from .sensorbio_api import (
+    SensorBioClient,
+    fill_missing_hours,
+    local_dates,
+    parse_biometrics,
+    parse_sleep,
+    parse_step_details,
+    parse_users,
+    to_ms,
+)
 
 TIMEZONE = "America/Chicago"
 ROOT = Path(__file__).resolve().parent.parent
 LOOKBACK_HOURS = 72
-MIN_SESSION_HOURS = 1.0          # same rules as loader.py
+MIN_SESSION_HOURS = 1.0          # same rules as make_df/loader.py
 SLEEP_WINDOW_HOURS = 18
 MIN_FIT_HOURS = 24               # below this, use the group's typical low point
 LIVE_FEATURES = ["hr", "rmssd", "steps", "hours_awake", "sleep_hours"]   # no temp from the API

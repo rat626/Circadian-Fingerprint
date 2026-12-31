@@ -6,23 +6,21 @@ import pandas as pd
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "sensorbio-mapper"))
 sys.path.insert(0, str(ROOT / "tests"))
-sys.path.insert(0, str(ROOT / "scripts"))
 
 pytest.importorskip("httpx")
 from fake_sensorbio_api import make_transport  # noqa: E402
-import live  # noqa: E402
-from sensorbio_api import SensorBioClient  # noqa: E402
+from application import live  # noqa: E402
+from application.sensorbio_api import SensorBioClient  # noqa: E402
 
 
 @pytest.fixture(scope="module")
 def web(tmp_path_factory):
-    from circadian import add_body_clock, add_hr_excess, fit_all
-    from app.export_web import build_web_data
-    from fatigue import add_fatigue_risk
-    from make_synthetic import make
-    from mapper import clean_and_scale, run_mapper
+    from application.export_web import build_web_data
+    from make_df.make_synthetic import make
+    from mapper.circadian import add_body_clock, add_hr_excess, fit_all
+    from mapper.fatigue import add_fatigue_risk
+    from mapper.mapper import clean_and_scale, run_mapper
     hourly = make(seed=2)
     fits = fit_all(hourly)
     hourly = add_fatigue_risk(add_hr_excess(add_body_clock(hourly, fits), fits))

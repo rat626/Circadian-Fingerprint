@@ -185,7 +185,7 @@
     <p class="advice" id="advice"></p>
     <div class="metrics">
       <div class="metric"><span class="k">Heart rate</span><span class="v" id="mHr">–</span><span class="u" id="mHrU">bpm</span></div>
-      <div class="metric"><span class="k">HRV (RMSSD)</span><span class="v" id="mHrv">–</span><span class="u" id="mHrvU">ms</span></div>
+      <div class="metric"><span class="k" title="RMSSD measures beat-to-beat interval variability.">RMSSD</span><span class="v" id="mHrv">–</span><span class="u" id="mHrvU">ms</span></div>
       <div class="metric"><span class="k">Tiredness</span><span class="v" id="mTired">–</span><span class="u">two-process est.</span></div>
     </div>
     <details class="disclosure">
@@ -196,7 +196,7 @@
         <li><b>Phases.</b> The coloured bands are ranges of hours after your low (0–7 h, 7–13 h, 13–18 h, 18–24 h), chosen by reading the Mapper groups on the Map tab.</li>
         <li><b>Tiredness.</b> Two-process model (Borbély 1982): hours awake, plus missed sleep, divided by 15.84 h (Van Dongen 2003),
           plus a push near your heart-rate low. Not yet checked against how people actually feel.</li>
-        <li><b>The numbers above.</b> Heart rate is your fitted curve at this hour. HRV is the real average for this phase across everyone in the study.</li>
+        <li><b>The numbers above.</b> Heart rate is your fitted curve at this hour. RMSSD is the measured beat-to-beat interval variability (an HRV measure) for this phase across the study.</li>
       </ol></div>
     </details>
   </section>
@@ -323,7 +323,7 @@ const nowHour = () => { const t = new Date(); return t.getHours() + t.getMinutes
 const hrCurve = (p, t) => p.baseline - p.amp * Math.cos(2 * Math.PI * (t - p.phi) / 24);
 const sign = x => (x >= 0 ? "+" : "") + x.toFixed(1);
 
-// Two-process fatigue risk (same formula as sensorbio-mapper/fatigue.py)
+// Two-process fatigue risk (same formula as mapper/fatigue.py)
 function riskAt(h, p, wake = p.wake_hour, sleep = p.sleep_hours) {
   const awake = mod24(h - wake);
   if (awake > 24 - sleep) return null;                          // normally asleep then
@@ -787,7 +787,7 @@ function drawDetails() {
 }
 
 // ---------- the map: real Mapper graph, KeplerMapper-style --------------------------
-const WHY = { hr: ["Heart rate", "higher", "lower"], rmssd: ["HRV (recovery)", "higher", "lower"], steps: ["Movement", "more", "less"],
+const WHY = { hr: ["Heart rate", "higher", "lower"], ln_rmssd: ["RMSSD (beat-to-beat variability)", "higher", "lower"], steps: ["Movement", "more", "less"],
   temp: ["Skin temperature", "warmer", "cooler"], sleep_hours: ["Last night's sleep", "longer", "shorter"],
   night_hrv: ["Last night's HRV", "higher", "lower"], hours_awake: ["Time since waking", "longer", "shorter"] };
 const G = { nodes: D.nodes.map(n => ({ n, x: n.x * 0.8, y: -n.y * 0.8, vx: 0, vy: 0 })), zoom: 1, drag: null, sel: null,
@@ -858,7 +858,7 @@ function showNode(i) {
   $("nodeinfo").innerHTML = `<div><h3><span class="dot" style="background:${n.color}"></span>${REGION[n.region]?.label || ""} · ${n.n_hours} hours from ${n.n_people} ${n.n_people === 1 ? "person" : "people"}</h3>
     <p>About ${n.body_clock.toFixed(1)} h after the heart-rate low (for ${nameOf(cur)}, around ${clockLabel(p.phi + n.body_clock)}). Compared with each person's own normal:</p>
     <ul>${diffs || "<li>close to normal on everything</li>"}</ul>
-    <p class="fine">Averages: ${Math.round(n.hr)} bpm · HRV ${Math.round(n.rmssd)} ms · ${Math.round(n.steps)} steps/h · up ${n.hours_awake.toFixed(1)} h${n.hr_excess !== undefined ? ` · heart ${sign(n.hr_excess)} bpm vs. the clock` : ""}.</p>
+    <p class="fine">Averages: ${Math.round(n.hr)} bpm · RMSSD ${Math.round(n.rmssd)} ms (beat-to-beat variability) · ${Math.round(n.steps)} steps/h · up ${n.hours_awake.toFixed(1)} h${n.hr_excess !== undefined ? ` · heart ${sign(n.hr_excess)} bpm vs. the clock` : ""}.</p>
     <p class="fine">Lens = body clock (cos, sin) · ${M.n_cubes} slices, ${Math.round(M.overlap * 100)}% overlap · DBSCAN eps ${M.eps}, min ${M.min_samples} · ${M.features.join(", ")} z-scored per person · ${M.rows} waking hours.</p></div>
     <span class="badge">Mapper TDA</span>`;
 }
@@ -893,7 +893,7 @@ function showNode(i) {
   $("mapLegend").innerHTML = D.regions.filter(r => r.key !== "asleep").map(r => `<span><span class="dot" style="background:${r.color}"></span>${r.label}</span>`).join("");
 })();
 
-// ---------- live band: live.json is written by sensorbio-mapper/live.py -------------
+// ---------- live band: live.json is written by application/live.py -------------
 function renderLive() {
   const n = live.now || {}, age = live.reading_age_min, fresh = age != null && age <= 30;
   let main;

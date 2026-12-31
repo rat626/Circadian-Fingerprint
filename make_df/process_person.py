@@ -3,23 +3,17 @@ from pathlib import Path
 
 import pandas as pd
 
-from get_hourly_metrics import (
+from .get_hourly_metrics import (
+    MIN_WORN_FRAC,
+    WORN_TEMP_C,
+    add_temp_and_wear,
     clean_bbi,
-    find_wear_cutoff,
     hourly_hr_rmssd,
-    hourly_steps,
-    label_minutes_with_beats,
-    to_hourly,
 )
-
-from loader import load_sleep_intervals, load_sleep_metrics
-from scripts.plots import plot_wear_check, plot_temp_vs_beats
-
-
+from .loader import load_hourly_activity, load_sleep_intervals, load_sleep_metrics
 
 TIMEZONE = "America/Chicago"
 TEMP_COL = "temperature_degC"
-MIN_PAIRS = 60
 
 
 def find_bbi_temp_file(participant_dir, bbi_dir=None):
@@ -63,27 +57,6 @@ def load_bbi_and_temp(participant_dir, bbi_dir=None):
     return frame.dropna(subset=["timestamp"])
 
 
-def _load_activity(participant_dir):
-    """Read and combine a participant's minute-level activity exports."""
-    activity_dir = Path(participant_dir) / "activity"
-    frames = []
-    for path in sorted(activity_dir.glob("*.csv")):
-        if path.stat().st_size == 0:
-            continue
-        frame = pd.read_csv(path)
-        required = {"date", "minute_of_day", "steps"}
-        missing = required - set(frame.columns)
-        if missing:
-            raise ValueError(
-                f"{path} is missing required columns: {', '.join(sorted(missing))}"
-            )
-        frames.append(frame[["date", "minute_of_day", "steps"]])
-
-    if not frames:
-        return pd.DataFrame(columns=["date", "minute_of_day", "steps"])
-    return pd.concat(frames, ignore_index=True)
-
-
 def process_person(participant_dir, person_id=None, bbi_dir=None, show_plots=False):
     """Build one row per observed hour from activity, physiology, and sleep data."""
     participant_dir = Path(participant_dir)
@@ -115,16 +88,28 @@ def process_person(participant_dir, person_id=None, bbi_dir=None, show_plots=Fal
         temp = signal.dropna(subset=[TEMP_COL])
         if not temp.empty:
             physiology = add_temp_and_wear(
-                physiology, temp, TEMP_COL, cutoff=28, min_worn=0.75
+                physiology, temp, TEMP_COL, cutoff=WORN_TEMP_C, min_worn=MIN_WORN_FRAC
             )
+        else:
+            physiology["temp"] = pd.NA
+            physiology["worn_frac"] = pd.NA
+            physiology["worn"] = pd.NA
 
         physiology = physiology.reset_index()
         physiology = physiology.rename(columns={"index": "timestamp"})
         physiology = physiology[physiology["n_pairs"] >= 20]
-        if "temp" not in physiology.columns:
-            physiology["temp"] = pd.NA
         hourly = hourly.merge(
-            physiology[["timestamp", "hr", "rmssd", "n_pairs", "temp"]],
+            physiology[
+                [
+                    "timestamp",
+                    "hr",
+                    "rmssd",
+                    "n_pairs",
+                    "temp",
+                    "worn_frac",
+                    "worn",
+                ]
+            ],
             on="timestamp",
             how="left",
         )
@@ -133,6 +118,8 @@ def process_person(participant_dir, person_id=None, bbi_dir=None, show_plots=Fal
         hourly["rmssd"] = pd.NA
         hourly["n_pairs"] = pd.NA
         hourly["temp"] = pd.NA
+        hourly["worn_frac"] = pd.NA
+        hourly["worn"] = pd.NA
 
 
     sleep = load_sleep_metrics(participant_dir)
@@ -165,8 +152,6 @@ def process_person(participant_dir, person_id=None, bbi_dir=None, show_plots=Fal
 
     hourly.insert(0, "person", person_id)
 
-    hourly["wear_cutoff"] = cutoff if not temperatures.empty else pd.NA
-    
     hourly["date"] = hourly["timestamp"].dt.date
     hourly["hour"] = hourly["timestamp"].dt.hour
     for column in (
@@ -177,10 +162,3 @@ def process_person(participant_dir, person_id=None, bbi_dir=None, show_plots=Fal
             hourly[column] = pd.to_numeric(hourly[column], errors="coerce")
 
     return hourly.sort_values("timestamp").reset_index(drop=True)
-
-
-if __name__ == "__main__":
-    DATA_ROOT = Path("/Users/tarunramakrishnan/Downloads/Sensor Bio Data")
-    participant_dir = DATA_ROOT / "..." / "..." / "PARTICIPANT_ID"
-    p1 = process_person(participant_dir, person_id="P1", show_plots=True)
-    print(p1.head())

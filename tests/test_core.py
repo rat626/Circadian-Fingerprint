@@ -1,5 +1,4 @@
-"""Tests on synthetic data only (scripts/make_synthetic.py). Run: python -m pytest"""
-import sys
+"""Tests on synthetic data only (make_df/make_synthetic.py). Run: python -m pytest"""
 from pathlib import Path
 
 import numpy as np
@@ -7,14 +6,18 @@ import pandas as pd
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "sensorbio-mapper"))
-sys.path.insert(0, str(ROOT / "scripts"))
 
-from circadian import add_body_clock, add_hr_excess, fit_all, phi_to_clock  # noqa: E402
-from fatigue import add_fatigue_risk, fatigue_risk, sleep_only_flag  # noqa: E402
-from make_synthetic import PEOPLE, make  # noqa: E402
-from mapper import add_body_clock as add_mapper_body_clock, clean_and_scale, fit_cosinor, node_colors  # noqa: E402
-from planner import person_profile, plan, read_ics  # noqa: E402
+from make_df.make_synthetic import PEOPLE, make
+from make_df.get_hourly_metrics import add_temp_and_wear
+from mapper.circadian import add_body_clock, add_hr_excess, fit_all, phi_to_clock
+from mapper.fatigue import add_fatigue_risk, fatigue_risk, sleep_only_flag
+from mapper.mapper import (
+    add_body_clock as add_mapper_body_clock,
+    clean_and_scale,
+    fit_cosinor,
+    node_colors,
+)
+from mapper.planner import person_profile, plan, read_ics
 
 
 @pytest.fixture(scope="module")
@@ -132,6 +135,41 @@ def test_clean_and_scale_excludes_sleep_and_returns_per_person_z_scores():
     assert mapper_df.groupby("person")[z_features].mean().abs().to_numpy().max() < 1e-10
 
 
+def test_synthetic_mapper_features_follow_actual_directional_patterns():
+    hourly = make(seed=1)
+    with_clock = pd.concat(
+        [
+            add_mapper_body_clock(rows, fit_cosinor(rows))
+            for _, rows in hourly.groupby("person")
+        ],
+        ignore_index=True,
+    )
+    mapper_df = clean_and_scale(with_clock)
+    z_features = ["z_hr", "z_ln_rmssd", "z_temp"]
+    phase = mapper_df.assign(
+        phase=(mapper_df["body_clock"] // 6).astype(int)
+    ).groupby("phase")[z_features].mean()
+
+    assert mapper_df["person"].nunique() == 8
+    assert mapper_df[z_features].corr().loc["z_hr", "z_ln_rmssd"] < -0.6
+    assert phase.loc[1, "z_hr"] > phase.loc[0, "z_hr"]
+    assert phase.loc[1, "z_hr"] > phase.loc[3, "z_hr"]
+    assert phase.loc[1, "z_ln_rmssd"] < phase.loc[3, "z_ln_rmssd"]
+    assert phase.loc[1, "z_temp"] < phase.loc[3, "z_temp"]
+
+    for feature, minimum in [("z_hr", 0.45), ("z_ln_rmssd", 0.3), ("z_temp", 0.25)]:
+        pairs = []
+        for _, rows in mapper_df.groupby("person"):
+            rows = rows.sort_values("timestamp")
+            previous = rows[feature].shift()
+            adjacent = rows["timestamp"].diff().eq(pd.Timedelta(hours=1))
+            pairs.extend(
+                zip(rows.loc[adjacent, feature], previous.loc[adjacent])
+            )
+        current, previous = zip(*pairs)
+        assert pd.Series(current).corr(pd.Series(previous)) > minimum
+
+
 def test_node_colors_provide_the_four_requested_colorings():
     mapper_df = clean_and_scale(make(seed=1))
     colors, names = node_colors(mapper_df)
@@ -142,8 +180,8 @@ def test_node_colors_provide_the_four_requested_colorings():
 
 
 def test_website_export_full_and_public(table, tmp_path):
-    from app.export_web import build_web_data, write_site
-    from mapper import run_mapper
+    from application.export_web import build_web_data, write_site
+    from mapper.mapper import run_mapper
     hourly, fits = table
     prepared = clean_and_scale(hourly.copy())
     graph = run_mapper(prepared, path=tmp_path / "mapper.html")
@@ -160,7 +198,6 @@ def test_website_export_full_and_public(table, tmp_path):
 
 
 def test_wear_check_from_skin_temperature():
-    from get_hourly_metrics import add_temp_and_wear
     idx = pd.date_range("2026-11-30 09:00", periods=3, freq="h", tz="America/Chicago")
     hourly = pd.DataFrame({"hr": [70.0, 72.0, 74.0], "rmssd": [50.0, 48.0, 46.0], "n_pairs": [600, 600, 600]}, index=idx)
     # hour 1: on the wrist; hour 2: off (room temperature); hour 3: half on, half off

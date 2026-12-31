@@ -17,13 +17,13 @@ raw export ─► hourly table ─► cosinor fit ─► body clock + HR residua
 
 | Step | File | What it does |
 |---|---|---|
-| 1 | `loader.py`, `process_person.py`, `get_hourly_metrics.py` | Clean beat-to-beat intervals → hourly HR, RMSSD (HRV), steps, wrist temp, sleep, hours awake |
-| 2 | `sensorbio-mapper/mapper.py` | Fit each person's cosinor HR rhythm; add predicted HR, residual, and the body-clock circle |
-| 3 | `sensorbio-mapper/fatigue.py` | Two-process fatigue risk: sleep pressure + body clock (below) |
-| 4 | `sensorbio-mapper/mapper.py` | Z-score HR, log RMSSD, and temperature per person; run DBSCAN Mapper on the body-clock circle |
-| 5 | `sensorbio-mapper/planner.py` | Read a calendar `.ics`, convert each event to that person's body clock, flag bad times, suggest better ones |
-| 6 | `app/export_web.py`, `app/web/index.html`, `app/web/ring.js` | The website (below) |
-| 7 | `sensorbio-mapper/live.py` | Live: the band's newest hour on the map |
+| 1 | `make_df/` | Clean beat-to-beat intervals → hourly HR, RMSSD (HRV), steps, wrist temp, sleep, and hours awake |
+| 2 | `mapper/mapper.py` | Fit each person's HR rhythm; add predicted HR, residual, and body-clock coordinates |
+| 3 | `mapper/fatigue.py` | Estimate fatigue from sleep pressure + body clock |
+| 4 | `mapper/mapper.py` | Z-score HR, log RMSSD, and temperature per person; build the DBSCAN Mapper graph |
+| 5 | `mapper/planner.py` | Read a calendar `.ics`, flag risky times, and suggest better ones |
+| 6 | `application/` | Export and serve the frontend; deploy the public build |
+| 7 | `application/live.py` | Use the Sensor Bio API to place the newest hour on the map |
 
 ## Fatigue risk: sleep pressure + body clock
 
@@ -55,28 +55,42 @@ pip install -r requirements.txt
 python run_pipeline.py /path/to/JID_folder
 
 # No data? Try it on fake participants:
-python scripts/make_synthetic.py synthetic_hourly.csv
+python -m make_df.make_synthetic synthetic_hourly.csv
 python run_pipeline.py --hourly synthetic_hourly.csv
 
 # Calendar check, comparing two people:
-python sensorbio-mapper/planner.py examples/sample_calendar.ics \
+python -m mapper.planner examples/sample_calendar.ics \
     --person P1 --person P6 \
     --hourly output/hourly_with_risk.csv --fits output/circadian_fits.csv
 
 python -m pytest          # tests (synthetic data only)
 ```
 
-Everything lands in `output/`: `circadian_fits.csv`, `hourly_with_risk.csv`, the Mapper HTML in `mapper/mapper.html`, and generated website files in `web/` and `site/`. The source UI and web tooling live in `app/`.
+Everything generated lands in `output/`: the hourly tables, `circadian_fits.csv`, Mapper HTML in `output/mapper/`, and website builds in `output/web/` and `output/site/`.
+
+## Project layout
+
+| Folder/file | Role |
+|---|---|
+| `make_df/` | Raw exports → hourly dataframe. Contains the loader, per-person preprocessing, beat/temperature helpers, plots, and fake-data generator. |
+| `mapper/` | Circadian/body-clock code, fatigue and calendar logic, Mapper implementation, and `mapper.ipynb` for notebook exploration. |
+| `application/` | Frontend source, web-data export, local server, deployment, and Sensor Bio live API integration. |
+| `tests/`, `docs/`, `examples/` | Tests, project guide, and a sample calendar. |
+| `run_pipeline.py` | Root entry point that runs preprocessing (or accepts an hourly CSV), Mapper, and website export. |
+
+`mapper/mapper.py` is the current pipeline's Mapper implementation. `mapper/circadian.py` holds the shared circadian helper used by the live integration and planner.
+
+The fake-data generator follows aggregate study trends (feature relationships, missingness, and hour-to-hour smoothness) without reusing real participant rows or IDs.
 
 ## The website
 
 `run_pipeline.py` also builds a website from the results:
 
 ```bash
-python app/serve.py      # opens http://localhost:8000 (real data stays on your computer)
+python application/serve.py      # opens http://localhost:8000 (real data stays on your computer)
 ```
 
-- **Your day, around the clock**: a 24-hour ring (midnight at the top) with your phases, your usual sleep, your plans on the edge, and everyone's low points as dots so you see where you sit. The ring lives in its own file, `app/web/ring.js` (`RingChart.render(element, options)`), so it can be restyled or replaced without touching the rest.
+- **Your day, around the clock**: a 24-hour ring (midnight at the top) with your phases, your usual sleep, your plans on the edge, and everyone's low points as dots so you see where you sit. The ring lives in its own file, `application/web/ring.js` (`RingChart.render(element, options)`), so it can be restyled or replaced without touching the rest.
 - **Your body clock**: your heart-rate rhythm, low point, usual wake-up, sleep, and steadiest stretch.
 - **Plan your day**: say it, type it, or upload a calendar (.ics). Each plan gets *good time / okay / rough time / you're usually asleep* and a better time if it's rough. Compare with a friend to see the same plans land differently.
 - **Your day**: a timeline of your phases in clock time with your plans on top.
@@ -96,21 +110,21 @@ Two versions are built:
 
 | Folder | Contains | Use |
 |---|---|---|
-| `output/web/` | everything, including each person's hour-by-hour data | local only: `python app/serve.py` |
-| `output/site/` | group averages and each person's fitted rhythm; **no hour-by-hour data** | shareable: `python app/deploy.py` puts it on GitHub Pages |
+| `output/web/` | everything, including each person's hour-by-hour data | local only: `python application/serve.py` |
+| `output/site/` | group averages and each person's fitted rhythm; **no hour-by-hour data** | shareable: `python application/deploy.py` puts it on GitHub Pages |
 
-`app/deploy.py` publishes only sample data unless you pass `--real-data-ok`, because the repo and the site are public. Check with the participants or organizers first. To publish the made-up demo:
+`application/deploy.py` publishes only sample data unless you pass `--real-data-ok`, because the repo and the site are public. Check with the participants or organizers first. To publish the made-up demo:
 
 ```bash
-python scripts/make_synthetic.py synthetic_hourly.csv
+python -m make_df.make_synthetic synthetic_hourly.csv
 python run_pipeline.py --hourly synthetic_hourly.csv --sample
-python app/deploy.py
+python application/deploy.py
 ```
 
 
 ## Live from the band
 
-`sensorbio-mapper/live.py` puts a wearer's newest hour on the map, every 2 minutes:
+`application/live.py` puts a wearer's newest hour on the map, every 2 minutes:
 
 1. fetch their last 3 days from the Sensor Bio REST API (heart rate and HRV every 5–10 min, hourly steps, sleep sessions)
 2. fit **their own** rhythm, giving their low point (or the group's typical one until there's a day of data)
@@ -122,11 +136,11 @@ The API only reports a sleep after it ends, so an hour with no steps and heart r
 ```bash
 echo 'SENSORBIO_API_KEY=your-organization-key' > .env       # git-ignored; never commit it
 python run_pipeline.py /path/to/JID_folder                   # builds output/web
-python sensorbio-mapper/live.py --participant "you@utexas.edu" &   # name, email or user id
-python app/serve.py
+python -m application.live --participant "you@utexas.edu" &   # name, email or user id
+python application/serve.py
 ```
 
-The API client and parsers (`sensorbio-mapper/sensorbio_api.py`) come from the teammate's `feed` package, which was checked against the live API. Live mode is tested against a fake API with the same response shapes (`tests/test_live.py`).
+The API client and parsers (`application/sensorbio_api.py`) come from the teammate's `feed` package, which was checked against the live API. Live mode is tested against a fake API with the same response shapes (`tests/test_live.py`).
 
 ## Reading the outputs
 

@@ -1,7 +1,7 @@
 """Publish the shareable website to GitHub Pages (the gh-pages branch).
 
-  python app/deploy.py                       # publishes output/site (sample data only)
-  python app/deploy.py --real-data-ok        # publishes output/site built from real data
+  python application/deploy.py                       # publishes output/site (sample data only)
+  python application/deploy.py --real-data-ok        # publishes output/site built from real data
 
 output/site never contains anyone's hour-by-hour readings (run_pipeline.py builds
 it with public=True). Even so, real participant data only goes public if you pass

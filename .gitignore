@@ -9,15 +9,10 @@ data/
 JID_*/
 *.csv
 output/
-sensorbio-mapper/calculated_metrics/
-sensorbio-mapper/raw_metrics/
-sensorbio-mapper/bbi_and_temp/
-sensorbio-mapper/mapper_output/
-sensorbio-mapper/cards/
 *.png
 *.html
-!app/web/index.html
-!app/web/*.js
+!application/web/index.html
+!application/web/*.js
 
 # Personal calendars (the example calendar is fake and is kept)
 *.ics

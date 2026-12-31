@@ -1,7 +1,6 @@
 """A fake Sensor Bio API with the response shapes recorded in the feed package."""
-import json, sys
+import json
 import numpy as np, pandas as pd, httpx
-sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent.parent / "sensorbio-mapper"))
 TZ = "America/Chicago"
 
 def make_transport(now, phi=5.0, bed=1.5, wake=9.5, seed=0):

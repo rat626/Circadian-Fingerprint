@@ -31,26 +31,29 @@ A 6-hour UTC mismatch once made everyone's HR low look like noon. Keep timestamp
 ## 3. Project layout
 
 ```
-run_pipeline.py              # runs everything below in order
-loader.py, process_person.py # raw export -> one hourly table
-get_hourly_metrics.py        # beat cleaning -> hourly HR, RMSSD, temp, wear
-app/
+run_pipeline.py              # root entry point; runs preprocessing, Mapper, and export
+make_df/
+  loader.py                  # read raw participant folders
+  process_person.py          # build one participant's hourly dataframe
+  get_hourly_metrics.py      # clean beats; calculate HR, RMSSD, temperature, and wear
+  plots.py                   # preprocessing quality plots
+  make_synthetic.py          # generate fake hourly data for tests and demos
+mapper/
+  mapper.py                  # current cosinor, body clock, scaling, and Mapper graph
+  circadian.py               # circadian helpers shared with planner and live mode
+  fatigue.py                 # sleep pressure + body clock = fatigue risk
+  planner.py                 # .ics calendar check
+  mapper.ipynb               # notebook exploration
+application/
   web/                       # website UI
   export_web.py              # build website data from pipeline output
   serve.py, deploy.py        # local hosting and GitHub Pages deploy
-scripts/
-  plots.py                   # plotting helpers used by process_person.py
-sensorbio-mapper/
-  circadian.py               # legacy fit used by live mode and calendar planner
-  fatigue.py                 # sleep pressure + body clock = fatigue risk
-  mapper.py                  # cosinor fit, body clock, scaling, and Mapper graph
-  planner.py                 # .ics calendar check
-scripts/make_synthetic.py    # fake participants for testing
+  live.py, sensorbio_api.py  # live Sensor Bio API integration
 tests/                       # python -m pytest
 examples/sample_calendar.ics # fake calendar
 ```
 
-**Running things:** on Mac use `python3`, not `python`. For notebook-style exploring in VS Code, make a `.py` file with `# %%` cells and click **Run Cell** (needs the Jupyter extension + `ipykernel`).
+`run_pipeline.py` is the normal entry point. The folders are importable Python packages; use module commands such as `python -m mapper.planner`. For notebook-style exploring in VS Code, open `mapper/mapper.ipynb` or make a `.py` file with `# %%` cells.
 
 ---
 
@@ -65,7 +68,7 @@ examples/sample_calendar.ics # fake calendar
 | Feature | How |
 |---|---|
 | `hr` | 60000 / mean valid BBI in the hour (bpm) |
-| `rmssd` | √(mean of squared successive differences) over clean pairs (HRV) |
+| `rmssd` | √(mean of squared successive differences) over clean pairs; beat-to-beat interval variability (an HRV measure) |
 | `steps` | sum of steps in the hour |
 | `temp` | mean wrist temp while worn |
 | `sleep_hours` | last main sleep (≥3 h) before this hour, via `merge_asof` on wake time |
@@ -79,7 +82,7 @@ examples/sample_calendar.ics # fake calendar
 
 ---
 
-## 5. Circadian model (`sensorbio-mapper/mapper.py`)
+## 5. Circadian model (`mapper/mapper.py`)
 
 Fit per person (all hours, including sleep):
 
@@ -127,7 +130,7 @@ A day is a circle (24 h = 0 h). Turn hours into an angle and take the point on t
 
 ---
 
-## 7. Mapper (`sensorbio-mapper/mapper.py`)
+## 7. Mapper (`mapper/mapper.py`)
 
 ### Column roles
 | Role | Columns |

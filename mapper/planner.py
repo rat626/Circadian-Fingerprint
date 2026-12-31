@@ -9,8 +9,8 @@ For every event:
 Same 9 am event, two people, different advice: that's the point.
 
 Usage:
-  python sensorbio-mapper/planner.py my_calendar.ics --person P1 --person P2
-  python sensorbio-mapper/planner.py my_calendar.ics --person P1 --sleep-hours 5.5
+  python -m mapper.planner my_calendar.ics --person P1 --person P2
+  python -m mapper.planner my_calendar.ics --person P1 --sleep-hours 5.5
 """
 import argparse
 import re
@@ -20,8 +20,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from circadian import phi_to_clock
-from fatigue import CRITICAL_WAKE_HOURS, RISK_THRESHOLD, SLEEP_NEED_HOURS, fatigue_risk
+from .circadian import phi_to_clock
+from .fatigue import CRITICAL_WAKE_HOURS, RISK_THRESHOLD, SLEEP_NEED_HOURS, fatigue_risk
 
 TIMEZONE = "America/Chicago"
 STEP_MIN = 15      # how finely to sample an event / candidate start times

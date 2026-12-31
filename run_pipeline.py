@@ -7,18 +7,16 @@
   python run_pipeline.py --hourly synthetic.csv     # skip loading, start from an hourly CSV
 """
 import argparse
-import sys
 from pathlib import Path
 
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT / "sensorbio-mapper"))
 
-from circadian import phi_to_clock  # noqa: E402
-from app.export_web import build_web_data, write_site  # noqa: E402
-from fatigue import add_fatigue_risk, sleep_only_flag  # noqa: E402
-from mapper import add_body_clock, clean_and_scale, fit_cosinor, run_mapper  # noqa: E402
+from application.export_web import build_web_data, write_site
+from mapper.circadian import phi_to_clock
+from mapper.fatigue import add_fatigue_risk, sleep_only_flag
+from mapper.mapper import add_body_clock, clean_and_scale, fit_cosinor, run_mapper
 
 
 def main():
@@ -30,7 +28,7 @@ def main():
     parser.add_argument("--keep-ids", action="store_true",
                         help="Keep real Sensor Bio IDs instead of P1, P2...")
     parser.add_argument("--sample", action="store_true",
-                        help="Input is made-up data (scripts/make_synthetic.py): label the website so")
+                        help="Input is made-up data (make_df/make_synthetic.py): label the website so")
     args = parser.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -39,7 +37,7 @@ def main():
     if args.hourly:
         hourly = pd.read_csv(args.hourly)
     elif args.jid_dir:
-        from loader import load_all_participants
+        from make_df.loader import load_all_participants
         hourly = load_all_participants(args.jid_dir)
     else:
         parser.error("give a JID folder or --hourly")
@@ -97,9 +95,9 @@ def main():
     public = write_site(build_web_data(hourly, fits, mapper_df, graph,
                                        public=True, sample=args.sample), out / "site")
     print(f"[5] website: {page}  (local, full detail)")
-    print(f"    public copy: {public}  (no hour-by-hour data; see app/deploy.py)")
+    print(f"    public copy: {public}  (no hour-by-hour data; see application/deploy.py)")
     print(f"\nDone. Everything is in {out}/")
-    print("Open the website with:  python app/serve.py")
+    print("Open the website with:  python application/serve.py")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Open the website on your own computer: python app/serve.py
+"""Open the website on your own computer: python application/serve.py
 
 Serves output/web at http://localhost:8000 (localhost so the microphone works)
 and opens your browser. Ctrl+C to stop. Nothing is uploaded anywhere.
