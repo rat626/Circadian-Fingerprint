@@ -1,4 +1,4 @@
-"""Turn pipeline results into output/web/data.js for the website (web/index.html).
+"""Turn pipeline results into output/web/data.js for the website (app/web/index.html).
 
 What the page needs:
   nodes   - Mapper nodes with a ring layout, region label, twilight color, averages,
@@ -28,7 +28,7 @@ from planner import person_profile
 
 TIMEZONE = "America/Chicago"
 TWILIGHT = matplotlib.colormaps["twilight"]
-WEB_SOURCE = Path(__file__).resolve().parent.parent / "web" / "index.html"
+WEB_SOURCE = Path(__file__).resolve().parent / "web" / "index.html"
 
 # Parts of the day, by body clock (hours after the HR low). Ranges come from
 # reading node_summary.csv on the Dec 2026 export; the workout branch is any
@@ -240,7 +240,7 @@ def build_web_data(hourly, fits, prepared, graph, node_summary, public=False, sa
 
 
 def write_site(data, out_dir):
-    """output/web/index.html + data.js. Open with: python serve.py"""
+    """output/web/index.html + data.js. Open with: python app/serve.py"""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "data.js").write_text("window.DATA = " + json.dumps(data) + ";\n")

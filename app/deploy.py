@@ -1,7 +1,7 @@
 """Publish the shareable website to GitHub Pages (the gh-pages branch).
 
-  python deploy.py                       # publishes output/site (sample data only)
-  python deploy.py --real-data-ok        # publishes output/site built from real data
+  python app/deploy.py                       # publishes output/site (sample data only)
+  python app/deploy.py --real-data-ok        # publishes output/site built from real data
 
 output/site never contains anyone's hour-by-hour readings (run_pipeline.py builds
 it with public=True). Even so, real participant data only goes public if you pass
@@ -18,7 +18,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def git(*args, cwd):

@@ -19,7 +19,7 @@ from sensorbio_api import SensorBioClient  # noqa: E402
 @pytest.fixture(scope="module")
 def web(tmp_path_factory):
     from circadian import add_body_clock, add_hr_excess, fit_all
-    from export_web import build_web_data
+    from app.export_web import build_web_data
     from fatigue import add_fatigue_risk
     from make_synthetic import make
     from mapper import run_mapper

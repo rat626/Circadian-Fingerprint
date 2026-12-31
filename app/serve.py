@@ -1,4 +1,4 @@
-"""Open the website on your own computer: python serve.py
+"""Open the website on your own computer: python app/serve.py
 
 Serves output/web at http://localhost:8000 (localhost so the microphone works)
 and opens your browser. Ctrl+C to stop. Nothing is uploaded anywhere.
@@ -10,7 +10,7 @@ import threading
 import webbrowser
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--dir", default=str(ROOT / "output" / "web"))

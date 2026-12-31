@@ -97,7 +97,7 @@ def test_phi_to_clock():
 
 
 def test_website_export_full_and_public(table, tmp_path):
-    from export_web import build_web_data, write_site
+    from app.export_web import build_web_data, write_site
     from mapper import run_mapper
     hourly, fits = table
     prepared, graph, summary = run_mapper(hourly.copy(), None, tmp_path / "mapper")

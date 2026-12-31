@@ -33,8 +33,14 @@ A 6-hour UTC mismatch once made everyone's HR low look like noon. Keep timestamp
 ```
 run_pipeline.py              # runs everything below in order
 loader.py, process_person.py # raw export -> one hourly table
+get_hourly_metrics.py        # beat cleaning -> hourly HR, RMSSD, temp, wear
+app/
+  web/                       # website UI
+  export_web.py              # build website data from pipeline output
+  serve.py, deploy.py        # local hosting and GitHub Pages deploy
+scripts/
+  plots.py                   # plotting helpers used by process_person.py
 sensorbio-mapper/
-  get_hourly_metrics.py      # beat cleaning -> hourly HR, RMSSD, temp, wear
   circadian.py               # fit HR rhythm, body clock, HR excess
   fatigue.py                 # sleep pressure + body clock = fatigue risk
   mapper.py                  # state map, node table, twilight plots

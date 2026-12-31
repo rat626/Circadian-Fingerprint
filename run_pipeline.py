@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "sensorbio-mapper"))
 
 from circadian import add_body_clock, add_hr_excess, fit_all, phi_to_clock  # noqa: E402
 from circadian_card import save_cards  # noqa: E402
-from export_web import build_web_data, write_site  # noqa: E402
+from app.export_web import build_web_data, write_site  # noqa: E402
 from fatigue import add_fatigue_risk, sleep_only_flag  # noqa: E402
 from mapper import run_mapper  # noqa: E402
 
@@ -85,9 +85,9 @@ def main():
     public = write_site(build_web_data(hourly, fits, prepared, graph, node_summary,
                                        public=True, sample=args.sample), out / "site")
     print(f"[6] website: {page}  (local, full detail)")
-    print(f"    public copy: {public}  (no hour-by-hour data; see deploy.py)")
+    print(f"    public copy: {public}  (no hour-by-hour data; see app/deploy.py)")
     print(f"\nDone. Everything is in {out}/")
-    print("Open the website with:  python serve.py")
+    print("Open the website with:  python app/serve.py")
 
 
 if __name__ == "__main__":

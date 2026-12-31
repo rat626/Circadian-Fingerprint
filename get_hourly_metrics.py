@@ -2,6 +2,8 @@ import numpy as np
 import pandas as pd
 
 TIMEZONE = "America/Chicago"
+WORN_TEMP_C = 28
+MIN_WORN_FRAC = 0.75
 
 
 #flags valid beats and makes annotated columns that help in determining which rows are good for clean pairs and which are not
@@ -108,7 +110,7 @@ def label_minutes_with_beats(temp, beats):
     return temp
 
 
-def find_wear_cutoff(temp, temp_col, default=28, min_off=60, min_score=0.8):
+def find_wear_cutoff(temp, temp_col, default=WORN_TEMP_C, min_off=60, min_score=0.8):
     """Pick the temperature that best separates beat minutes from no-beat minutes."""
     on = temp.loc[temp["has_beats"], temp_col].dropna()
     off = temp.loc[~temp["has_beats"], temp_col].dropna()
@@ -129,7 +131,7 @@ def find_wear_cutoff(temp, temp_col, default=28, min_off=60, min_score=0.8):
 
 #use skin temperature on wrist as a filter
 
-def add_temp_and_wear(hourly, temp, temp_col, cutoff=28, min_worn=0.75):
+def add_temp_and_wear(hourly, temp, temp_col, cutoff=WORN_TEMP_C, min_worn=MIN_WORN_FRAC):
     """Keep hours the band was worn, and add hourly skin temperature (worn readings only)."""
     temp = temp.copy()
     temp["worn"] = temp[temp_col] > cutoff

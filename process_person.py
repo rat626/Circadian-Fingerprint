@@ -1,12 +1,9 @@
 """Build an hourly metrics table for one participant."""
-import sys
 from pathlib import Path
 
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "sensorbio-mapper"))
-
-from get_hourly_metrics import (  # noqa: E402
+from get_hourly_metrics import (
     clean_bbi,
     find_wear_cutoff,
     hourly_hr_rmssd,
@@ -15,18 +12,14 @@ from get_hourly_metrics import (  # noqa: E402
     to_hourly,
 )
 
-
-from loader import load_sleep_intervals, load_sleep_metrics  # noqa: E402
-
-from plots import plot_wear_check, plot_temp_vs_beats
+from loader import load_sleep_intervals, load_sleep_metrics
+from scripts.plots import plot_wear_check, plot_temp_vs_beats
 
 
 
 TIMEZONE = "America/Chicago"
 TEMP_COL = "temperature_degC"
 MIN_PAIRS = 60
-WORN_TEMP_C = 28
-MIN_WORN_FRAC = 0.75
 
 
 def find_bbi_temp_file(participant_dir, bbi_dir=None):

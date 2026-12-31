@@ -16,8 +16,8 @@ sensorbio-mapper/mapper_output/
 sensorbio-mapper/cards/
 *.png
 *.html
-!web/index.html
-!web/*.js
+!app/web/index.html
+!app/web/*.js
 
 # Personal calendars (the example calendar is fake and is kept)
 *.ics
